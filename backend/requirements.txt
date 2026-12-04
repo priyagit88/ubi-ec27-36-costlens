@@ -1,0 +1,8 @@
+# Exact versions so every install (laptop, Docker, CI) matches what was tested. See decisions.md D-012.
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+pydantic-settings==2.16.4
+sqlalchemy==2.1.9
+psycopg[binary]==3.3.9
+# FastAPI 0.165 breaks with opentelemetry-api 1.46.0 (get_logger signature changed), so stay on 1.45.x.
+opentelemetry-api==1.45.3
