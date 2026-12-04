@@ -11,6 +11,9 @@ from dataclasses import dataclass
 
 TEAMS: list[str] = ["payments", "checkout", "search", "data-platform", "ml-platform", "web-frontend"]
 
+# Finance cost centre each team charges to (third mandatory tag, decisions.md D-022).
+COST_CENTERS: dict[str, str] = {team: f"CC-{1001 + i}" for i, team in enumerate(TEAMS)}
+
 # Cost multiplier per environment: staging and dev are smaller copies of prod.
 ENVIRONMENTS: dict[str, float] = {"prod": 1.0, "staging": 0.35, "dev": 0.2}
 

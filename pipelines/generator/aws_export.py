@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from pipelines.generator.catalog import COST_CENTERS, PROVIDERS
 from pipelines.generator.charges import ChargeLine, build_charge_lines
 from pipelines.generator.config import GeneratorConfig
 
@@ -43,6 +44,7 @@ AWS_COLUMNS = [
     "lineItem/CurrencyCode",
     "resourceTags/user:team",
     "resourceTags/user:environment",
+    "resourceTags/user:cost-center",
 ]
 
 _ISO = "%Y-%m-%dT%H:%M:%SZ"
@@ -85,6 +87,7 @@ def to_aws_rows(lines: list[ChargeLine], account_id: str) -> pd.DataFrame:
                 "lineItem/CurrencyCode": "USD",
                 "resourceTags/user:team": r.team,
                 "resourceTags/user:environment": r.environment,
+                "resourceTags/user:cost-center": COST_CENTERS[r.team],
             }
         )
     return pd.DataFrame(rows, columns=AWS_COLUMNS)
@@ -92,8 +95,6 @@ def to_aws_rows(lines: list[ChargeLine], account_id: str) -> pd.DataFrame:
 
 def write_aws_export(cfg: GeneratorConfig, out_dir: Path) -> Path:
     """Generate the provider A billing export CSV and return its path."""
-    from pipelines.generator.catalog import PROVIDERS
-
     df = to_aws_rows(build_charge_lines("aws", cfg), PROVIDERS["aws"].account_id)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"aws_cur_{cfg.start_date}_{cfg.end_date}.csv"
