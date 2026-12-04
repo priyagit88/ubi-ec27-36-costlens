@@ -48,6 +48,8 @@ def test_aws_frame_has_cur_style_columns():
 
 
 def test_cli_writes_csv(tmp_path):
-    [path] = main(["--days", "3", "--rows", "1500", "--providers", "aws", "--out", str(tmp_path)])
+    # 3 days is too short to plant spikes (they need a 14-day baseline), so --anomalies 0
+    argv = ["--days", "3", "--rows", "1500", "--anomalies", "0", "--providers", "aws", "--out", str(tmp_path)]
+    [path] = main(argv)
     assert path.exists()
     assert len(pd.read_csv(path)) == 1_500

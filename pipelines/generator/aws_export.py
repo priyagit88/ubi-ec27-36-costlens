@@ -10,8 +10,9 @@ from pathlib import Path
 import pandas as pd
 
 from pipelines.generator.catalog import COST_CENTERS, PROVIDERS
-from pipelines.generator.charges import ChargeLine, build_charge_lines
+from pipelines.generator.charges import ChargeLine
 from pipelines.generator.config import GeneratorConfig
+from pipelines.generator.injection import prepare_lines
 
 # Short AWS-style product codes per service category.
 PRODUCT_CODE = {
@@ -63,10 +64,13 @@ def _usage_type(line: ChargeLine) -> str:
     return "Requests-Tier1"
 
 
-def to_aws_rows(lines: list[ChargeLine], account_id: str) -> pd.DataFrame:
+def to_aws_rows(
+    lines: list[ChargeLine], account_id: str, untagged_ids: frozenset[str] = frozenset()
+) -> pd.DataFrame:
     rows = []
     for line in lines:
         r = line.resource
+        tagged = r.resource_id not in untagged_ids   # untagged resources get empty tag columns
         rows.append(
             {
                 "identity/LineItemId": line.line_id,
@@ -85,9 +89,9 @@ def to_aws_rows(lines: list[ChargeLine], account_id: str) -> pd.DataFrame:
                 "lineItem/UnblendedCost": line.billed_cost,
                 "lineItem/NetUnblendedCost": line.effective_cost,
                 "lineItem/CurrencyCode": "USD",
-                "resourceTags/user:team": r.team,
-                "resourceTags/user:environment": r.environment,
-                "resourceTags/user:cost-center": COST_CENTERS[r.team],
+                "resourceTags/user:team": r.team if tagged else "",
+                "resourceTags/user:environment": r.environment if tagged else "",
+                "resourceTags/user:cost-center": COST_CENTERS[r.team] if tagged else "",
             }
         )
     return pd.DataFrame(rows, columns=AWS_COLUMNS)
@@ -95,7 +99,8 @@ def to_aws_rows(lines: list[ChargeLine], account_id: str) -> pd.DataFrame:
 
 def write_aws_export(cfg: GeneratorConfig, out_dir: Path) -> Path:
     """Generate the provider A billing export CSV and return its path."""
-    df = to_aws_rows(build_charge_lines("aws", cfg), PROVIDERS["aws"].account_id)
+    lines, untagged_ids = prepare_lines("aws", cfg)
+    df = to_aws_rows(lines, PROVIDERS["aws"].account_id, untagged_ids)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"aws_cur_{cfg.start_date}_{cfg.end_date}.csv"
     df.to_csv(path, index=False)

@@ -55,6 +55,6 @@ def test_cost_centers_one_per_team():
 
 
 def test_cli_writes_both_providers(tmp_path):
-    paths = main(["--days", "3", "--rows", "1500", "--out", str(tmp_path)])
+    paths = main(["--days", "3", "--rows", "1500", "--anomalies", "0", "--out", str(tmp_path)])
     assert [p.parent.name for p in paths] == ["aws", "azure"]
     assert all(len(pd.read_csv(p)) == 1_500 for p in paths)

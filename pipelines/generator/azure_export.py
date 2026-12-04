@@ -14,7 +14,9 @@ from pathlib import Path
 import pandas as pd
 
 from pipelines.generator.catalog import COST_CENTERS, PROVIDERS
-from pipelines.generator.charges import ChargeLine, build_charge_lines
+from pipelines.generator.charges import ChargeLine
+from pipelines.generator.config import GeneratorConfig
+from pipelines.generator.injection import prepare_lines
 
 AZURE_COLUMNS = [
     "BillingAccountId",
@@ -52,11 +54,17 @@ def _meter(line: ChargeLine) -> tuple[str, str]:
     return "Operations", "Transactions"
 
 
-def to_azure_rows(lines: list[ChargeLine], subscription_id: str) -> pd.DataFrame:
+def to_azure_rows(
+    lines: list[ChargeLine], subscription_id: str, untagged_ids: frozenset[str] = frozenset()
+) -> pd.DataFrame:
     rows = []
     for line in lines:
         r = line.resource
         sub_category, meter_name = _meter(line)
+        if r.resource_id in untagged_ids:
+            tags = {}   # untagged resource: empty JSON object
+        else:
+            tags = {"Team": r.team, "Environment": r.environment, "CostCenter": COST_CENTERS[r.team]}
         rows.append(
             {
                 "BillingAccountId": BILLING_ACCOUNT,
@@ -74,17 +82,16 @@ def to_azure_rows(lines: list[ChargeLine], subscription_id: str) -> pd.DataFrame
                 "CostInBillingCurrency": line.billed_cost,
                 "EffectiveCostInBillingCurrency": line.effective_cost,
                 "BillingCurrencyCode": "USD",
-                "Tags": json.dumps(
-                    {"Team": r.team, "Environment": r.environment, "CostCenter": COST_CENTERS[r.team]}
-                ),
+                "Tags": json.dumps(tags),
             }
         )
     return pd.DataFrame(rows, columns=AZURE_COLUMNS)
 
 
-def write_azure_export(cfg, out_dir: Path) -> Path:
+def write_azure_export(cfg: GeneratorConfig, out_dir: Path) -> Path:
     """Generate the provider B billing export CSV and return its path."""
-    df = to_azure_rows(build_charge_lines("azure", cfg), PROVIDERS["azure"].account_id)
+    lines, untagged_ids = prepare_lines("azure", cfg)
+    df = to_azure_rows(lines, PROVIDERS["azure"].account_id, untagged_ids)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"azure_costdetails_{cfg.start_date}_{cfg.end_date}.csv"
     df.to_csv(path, index=False)
