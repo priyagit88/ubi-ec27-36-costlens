@@ -1,0 +1,41 @@
+"""Command line entry point for the synthetic billing generator.
+
+Example (from the repo root):
+    python -m pipelines.generator.generate --seed 42 --start 2026-09-01 --days 90 --rows 50000
+
+Files are written to <out>/<provider>/, e.g. data/landing/aws/aws_cur_2026-09-01_2026-11-29.csv.
+"landing" is where provider exports arrive before the pipeline ingests them into Bronze.
+"""
+
+import argparse
+from datetime import date
+from pathlib import Path
+
+from pipelines.generator.aws_export import write_aws_export
+from pipelines.generator.config import GeneratorConfig
+
+WRITERS = {"aws": write_aws_export}   # provider B is added in the next step
+
+
+def main(argv: list[str] | None = None) -> list[Path]:
+    defaults = GeneratorConfig()
+    parser = argparse.ArgumentParser(description="Generate synthetic multi-cloud billing exports.")
+    parser.add_argument("--seed", type=int, default=defaults.seed)
+    parser.add_argument("--start", type=date.fromisoformat, default=defaults.start_date)
+    parser.add_argument("--days", type=int, default=defaults.days)
+    parser.add_argument("--rows", type=int, default=defaults.rows_per_provider, help="rows per provider")
+    parser.add_argument("--providers", default=",".join(WRITERS), help="comma separated, e.g. aws")
+    parser.add_argument("--out", type=Path, default=Path("data/landing"))
+    args = parser.parse_args(argv)
+
+    cfg = GeneratorConfig(seed=args.seed, start_date=args.start, days=args.days, rows_per_provider=args.rows)
+    written = []
+    for provider in args.providers.split(","):
+        path = WRITERS[provider.strip()](cfg, args.out / provider.strip())
+        print(f"[generator] {provider}: wrote {path}")
+        written.append(path)
+    return written
+
+
+if __name__ == "__main__":
+    main()

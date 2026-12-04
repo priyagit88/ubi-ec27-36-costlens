@@ -22,5 +22,5 @@ pythonpath = ["backend", "."]
 addopts = "-q"
 
 [tool.coverage.run]
-source = ["backend/app"]
+source = ["backend/app", "pipelines"]
 omit = ["*/__init__.py"]

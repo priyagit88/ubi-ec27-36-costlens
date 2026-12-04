@@ -1,0 +1,2 @@
+# Pipeline packages. Exact versions so every install matches what was tested (decisions.md D-012).
+pandas==3.1.2
