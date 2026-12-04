@@ -1,0 +1,15 @@
+# Files Docker must never copy into an image (build context is the repo root).
+.git
+.env
+.env.*
+!.env.example
+.venv
+**/__pycache__
+**/.pytest_cache
+.ruff_cache
+.coverage
+**/node_modules
+frontend/dist
+data
+CLAUDE.md
+decisions.md
