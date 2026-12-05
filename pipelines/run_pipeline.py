@@ -1,14 +1,15 @@
 """Run the whole pipeline with one command (decisions.md D-031).
 
 Stages, in order:
-    [generate]  -> bronze -> silver -> quality -> gold -> anomalies -> evaluate
+    [generate]  -> bronze -> silver -> quality -> gold -> anomalies -> evaluate -> publish
 `generate` only runs with --generate (seeded, so the same data every time). `evaluate` is skipped when
-there is no answer key (landing/anomaly_labels.csv). If an error-level data quality check fails, the run
-stops before Gold so bad data never reaches the dashboard, and the command exits with code 1.
+there is no answer key (landing/anomaly_labels.csv). `publish` loads the results into PostgreSQL and is
+skipped when PIPELINE_DATABASE_URL is not set (decisions.md D-038). If an error-level data quality check
+fails, the run stops before Gold so bad data never reaches the dashboard, and the command exits with code 1.
 
 Idempotent: every stage replaces its own partition, so running the same period twice gives the same
 files and the same numbers. The only thing that grows is the run history: each run writes one record to
-quality/pipeline_runs/<run_id>.json (status, timings, row counts, error), loaded into PostgreSQL in Phase 2.
+quality/pipeline_runs/<run_id>.json (status, timings, row counts, error), also copied to PostgreSQL.
 
     python -m pipelines.run_pipeline                      # process existing landing files
     python -m pipelines.run_pipeline --generate --seed 42 # clean clone: generate data first
@@ -22,12 +23,15 @@ import uuid
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 
+from sqlalchemy import create_engine
+
 from pipelines.anomalies import build_cost_anomalies
 from pipelines.bronze import ingest_to_bronze, period_label
 from pipelines.evaluate_anomalies import run_evaluation
 from pipelines.generator.config import GeneratorConfig
 from pipelines.generator.generate import main as generate_main
 from pipelines.gold import build_daily_team_cost
+from pipelines.publish import database_url, publish, upsert_runs
 from pipelines.quality import DataQualityError, raise_on_errors, run_quality_checks
 from pipelines.silver import build_silver
 from pipelines.storage import LocalStorage, StorageAdapter, get_storage
@@ -98,6 +102,27 @@ def _evaluate(storage, start, end, providers):
             "caught": report["caught"], "planted": report["planted"]}
 
 
+def _publish(storage, start, end, providers):
+    engine = create_engine(database_url())
+    try:
+        return publish(storage, engine, start, end, providers)
+    finally:
+        engine.dispose()
+
+
+def _save_run_to_database(record: dict) -> None:
+    """Copy the finished run record (failed runs too) to PostgreSQL, if one is configured."""
+    if not database_url():
+        return
+    engine = create_engine(database_url())
+    try:
+        upsert_runs(engine, [record])
+    except Exception as exc:    # the record is already saved to storage; the next publish retries
+        print(f"[run] warning: could not save the run record to the database: {exc}")
+    finally:
+        engine.dispose()
+
+
 # --- the runner ---------------------------------------------------------------------------------------
 
 def run_pipeline(
@@ -120,6 +145,7 @@ def run_pipeline(
         ("gold", lambda: _gold(storage, start, end, providers)),
         ("anomalies", lambda: _anomalies(storage, start, end, providers)),
         ("evaluate", lambda: _evaluate(storage, start, end, providers)),
+        ("publish", lambda: _publish(storage, start, end, providers)),
     ]
 
     record = {
@@ -143,6 +169,10 @@ def run_pipeline(
             record["stages"].append({"name": name, "status": "skipped", "seconds": 0.0,
                                      "summary": {"reason": "no answer key in landing/"}})
             continue
+        if name == "publish" and not database_url():
+            record["stages"].append({"name": name, "status": "skipped", "seconds": 0.0,
+                                     "summary": {"reason": "PIPELINE_DATABASE_URL not set"}})
+            continue
 
         s0 = time.perf_counter()
         try:
@@ -162,6 +192,7 @@ def run_pipeline(
     record["finished_at"] = _now()
     record["duration_seconds"] = round(time.perf_counter() - t0, 2)
     storage.write_bytes(run_key(record["run_id"]), json.dumps(record, indent=2).encode())
+    _save_run_to_database(record)
     return record
 
 
