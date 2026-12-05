@@ -48,6 +48,9 @@ jobs:
       - name: Build backend image
         run: docker build -f backend/Dockerfile -t costlens-backend:ci .
 
+      - name: Build pipeline image
+        run: docker build -f pipelines/Dockerfile -t costlens-pipeline:ci .
+
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest

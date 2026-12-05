@@ -1,8 +1,22 @@
 # CostLens local stack. Start with:  docker compose up --build
 # Needs a .env file first:          copy .env.example .env   (then edit values)
-# More services (pipeline, ollama, frontend) are added in later steps.
+# More services (ollama, frontend) are added in later steps.
 
 services:
+  # One-shot job: generates the seeded synthetic data and runs the whole pipeline, then exits.
+  # Output lands in ./data on the host (git-ignored). Re-run alone with: docker compose run --rm pipeline
+  pipeline:
+    build:
+      context: .
+      dockerfile: pipelines/Dockerfile
+    environment:
+      PIPELINE_STORAGE: local
+      DATA_ROOT: /data
+    volumes:
+      - ./data:/data
+    restart: "no"
+
+
   db:
     image: pgvector/pgvector:pg16
     environment:
