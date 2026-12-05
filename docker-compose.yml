@@ -1,6 +1,7 @@
 # CostLens local stack. Start with:  docker compose up --build
 # Needs a .env file first:          copy .env.example .env   (then edit values)
-# More services (ollama, frontend) are added in later steps.
+# Open the app at http://localhost:8080 (API: http://localhost:8000/docs).
+# More services (ollama) are added in later steps.
 
 services:
   # One-shot job: generates the seeded synthetic data and runs the whole pipeline, then exits.
@@ -51,6 +52,17 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+  # React app built once and served by nginx. The browser calls the API directly at VITE_API_BASE_URL.
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+    ports:
+      - "8080:8080"
+    depends_on:
+      - backend
 
 volumes:
   pgdata:
