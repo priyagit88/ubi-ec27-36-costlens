@@ -67,6 +67,66 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T
 }
 
+// --- costs (GET /costs/..., decisions.md D-039) ------------------------------------------------------
+export type Measure = 'billed' | 'effective'
+export type GroupBy = 'day' | 'provider' | 'team' | 'environment' | 'service_category' | 'service_name'
+
+// Dashboard filters as they appear in the page URL; empty = "all".
+export type CostFilters = {
+  start?: string
+  end?: string
+  provider?: string
+  team?: string
+  environment?: string
+  service_category?: string
+  measure?: Measure
+}
+
+export type CostSummary = {
+  measure: Measure
+  total_cost: number
+  billed_cost: number
+  effective_cost: number
+  discount_savings: number
+  days: number
+  daily_average: number
+  teams: number
+  services: number
+  first_day: string | null
+  last_day: string | null
+}
+
+export type BreakdownItem = { key: string; split: string | null; cost: number }
+
+export type FilterOptions = {
+  first_day: string | null
+  last_day: string | null
+  providers: string[]
+  teams: string[]
+  environments: string[]
+  service_categories: string[]
+}
+
+// Only non-empty filters go into the query string.
+function query(params: Record<string, string | undefined>): string {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value) search.set(key, value)
+  }
+  const text = search.toString()
+  return text ? `?${text}` : ''
+}
+
+export const fetchCostSummary = (filters: CostFilters) =>
+  request<CostSummary>(`/costs/summary${query(filters)}`)
+
+export const fetchCostBreakdown = (filters: CostFilters, groupBy: GroupBy, splitBy?: GroupBy) =>
+  request<{ items: BreakdownItem[] }>(
+    `/costs/breakdown${query({ ...filters, group_by: groupBy, split_by: splitBy })}`,
+  ).then((body) => body.items)
+
+export const fetchFilterOptions = () => request<FilterOptions>('/costs/filters')
+
 // --- endpoints ----------------------------------------------------------------------------------------
 export const fetchHealth = () => request<Health>('/health')
 

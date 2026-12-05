@@ -1,0 +1,196 @@
+"""Cost API for the dashboard (decisions.md D-039). Reads the daily_team_cost table published by the pipeline.
+
+All three endpoints take the same filters. Team visibility is enforced here, not in the browser:
+admin and finops see every team (including "untagged"); team_lead and viewer only ever get their own team.
+"""
+
+from datetime import date
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
+from sqlalchemy import distinct, func, select
+
+from app.auth import CurrentUser
+from app.db import DbSession
+from app.models import DailyTeamCost, User
+
+router = APIRouter(prefix="/costs", tags=["costs"])
+
+ALL_TEAMS_ROLES = ("admin", "finops")
+GroupBy = Literal["day", "provider", "team", "environment", "service_category", "service_name"]
+COLUMNS = {
+    "day": DailyTeamCost.usage_date,
+    "provider": DailyTeamCost.provider,
+    "team": DailyTeamCost.team,
+    "environment": DailyTeamCost.environment,
+    "service_category": DailyTeamCost.service_category,
+    "service_name": DailyTeamCost.service_name,
+}
+
+
+class CostFilters(BaseModel):
+    start: date | None = None
+    end: date | None = None
+    provider: str | None = None
+    team: str | None = None
+    environment: str | None = None
+    service_category: str | None = None
+    measure: Literal["billed", "effective"] = "billed"
+
+
+def visible_team(user: User, requested: str | None) -> str | None:
+    """The team filter to apply for this user. None means "all teams"."""
+    if user.role in ALL_TEAMS_ROLES:
+        return requested
+    if requested and requested != user.team_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="You can only see your own team's costs")
+    return user.team_id
+
+
+def cost_filters(
+    user: CurrentUser,
+    filters: Annotated[CostFilters, Query()],
+) -> CostFilters:
+    """Query parameters -> validated filters, with the team forced for team-scoped roles."""
+    if filters.start and filters.end and filters.start > filters.end:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="start must be on or before end")
+    return filters.model_copy(update={"team": visible_team(user, filters.team)})
+
+
+Filters = Annotated[CostFilters, Depends(cost_filters)]
+
+
+def _where(f: CostFilters) -> list:
+    conditions = []
+    if f.start:
+        conditions.append(DailyTeamCost.usage_date >= f.start)
+    if f.end:
+        conditions.append(DailyTeamCost.usage_date <= f.end)
+    for name in ("provider", "team", "environment", "service_category"):
+        value = getattr(f, name)
+        if value:
+            conditions.append(getattr(DailyTeamCost, name) == value)
+    return conditions
+
+
+def _cost_column(f: CostFilters):
+    return DailyTeamCost.billed_cost if f.measure == "billed" else DailyTeamCost.effective_cost
+
+
+# --- response models ------------------------------------------------------------------------------------
+
+class CostSummary(BaseModel):
+    measure: Literal["billed", "effective"]
+    total_cost: float
+    billed_cost: float
+    effective_cost: float
+    discount_savings: float        # billed - effective: what negotiated discounts saved
+    days: int
+    daily_average: float
+    teams: int
+    services: int
+    first_day: date | None
+    last_day: date | None
+
+
+class BreakdownItem(BaseModel):
+    key: str
+    split: str | None = None
+    cost: float
+
+
+class CostBreakdown(BaseModel):
+    group_by: GroupBy
+    split_by: GroupBy | None
+    measure: Literal["billed", "effective"]
+    items: list[BreakdownItem]
+
+
+class FilterOptions(BaseModel):
+    first_day: date | None
+    last_day: date | None
+    providers: list[str]
+    teams: list[str]
+    environments: list[str]
+    service_categories: list[str]
+
+
+# --- endpoints ------------------------------------------------------------------------------------------
+
+@router.get("/summary", response_model=CostSummary)
+def cost_summary(f: Filters, db: DbSession) -> CostSummary:
+    """Totals for the KPI cards."""
+    row = db.execute(
+        select(
+            func.coalesce(func.sum(DailyTeamCost.billed_cost), 0),
+            func.coalesce(func.sum(DailyTeamCost.effective_cost), 0),
+            func.count(distinct(DailyTeamCost.usage_date)),
+            func.count(distinct(DailyTeamCost.team)),
+            func.count(distinct(DailyTeamCost.service_name)),
+            func.min(DailyTeamCost.usage_date),
+            func.max(DailyTeamCost.usage_date),
+        ).where(*_where(f))
+    ).one()
+    billed, effective, days, teams, services, first_day, last_day = row
+    total = billed if f.measure == "billed" else effective
+    return CostSummary(
+        measure=f.measure,
+        total_cost=round(float(total), 2),
+        billed_cost=round(float(billed), 2),
+        effective_cost=round(float(effective), 2),
+        discount_savings=round(float(billed - effective), 2),
+        days=days,
+        daily_average=round(float(total) / days, 2) if days else 0.0,
+        teams=teams,
+        services=services,
+        first_day=first_day,
+        last_day=last_day,
+    )
+
+
+@router.get("/breakdown", response_model=CostBreakdown)
+def cost_breakdown(
+    f: Filters,
+    db: DbSession,
+    group_by: GroupBy = "team",
+    split_by: GroupBy | None = None,
+) -> CostBreakdown:
+    """Cost grouped by one dimension (optionally split by a second, e.g. day x provider for a line chart).
+    Sorted by cost (largest first), except days, which are sorted by date."""
+    if split_by == group_by:
+        detail = "split_by must differ from group_by"
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail)
+    key = COLUMNS[group_by]
+    columns = [key] if split_by is None else [key, COLUMNS[split_by]]
+    cost = func.sum(_cost_column(f)).label("cost")
+    query = select(*columns, cost).where(*_where(f)).group_by(*columns)
+    query = query.order_by(key) if group_by == "day" else query.order_by(cost.desc())
+
+    items = [
+        BreakdownItem(key=str(r[0]), split=str(r[1]) if split_by else None, cost=round(float(r[-1]), 2))
+        for r in db.execute(query)
+    ]
+    return CostBreakdown(group_by=group_by, split_by=split_by, measure=f.measure, items=items)
+
+
+@router.get("/filters", response_model=FilterOptions)
+def filter_options(user: CurrentUser, db: DbSession) -> FilterOptions:
+    """Values for the dashboard's dropdowns (teams limited to what the user may see)."""
+    team = visible_team(user, None)
+    scope = [DailyTeamCost.team == team] if team else []
+
+    def values(column) -> list[str]:
+        return list(db.scalars(select(column).distinct().where(*scope).order_by(column)))
+
+    first_day, last_day = db.execute(
+        select(func.min(DailyTeamCost.usage_date), func.max(DailyTeamCost.usage_date)).where(*scope)
+    ).one()
+    return FilterOptions(
+        first_day=first_day,
+        last_day=last_day,
+        providers=values(DailyTeamCost.provider),
+        teams=values(DailyTeamCost.team),
+        environments=values(DailyTeamCost.environment),
+        service_categories=values(DailyTeamCost.service_category),
+    )
