@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
 
+    # Login tokens (app/auth.py). The default secret is only for tests/local runs; .env sets a real one.
+    jwt_secret: str = "local-dev-secret-change-me-in-env-0123456789"
+    jwt_expire_minutes: int = 60
+
     log_level: str = "INFO"
     cors_origins: str = "http://localhost:5173"
 

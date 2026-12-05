@@ -6,5 +6,6 @@ sqlalchemy==2.1.9
 psycopg[binary]==3.3.9
 alembic==1.20.1
 pwdlib[argon2]==0.4.2
+pyjwt==2.15.1
 # FastAPI 0.165 breaks with opentelemetry-api 1.46.0 (get_logger signature changed), so stay on 1.45.x.
 opentelemetry-api==1.45.3
