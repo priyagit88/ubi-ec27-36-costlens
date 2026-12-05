@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     cors_origins: str = "http://localhost:5173"
 
+    # Demo data (app/seed.py). Off unless enabled; the password is never hard-coded.
+    seed_demo_data: bool = False
+    demo_user_password: str = ""
+
     @property
     def database_url(self) -> str:
         return (
