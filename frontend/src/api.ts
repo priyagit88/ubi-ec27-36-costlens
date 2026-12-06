@@ -127,6 +127,51 @@ export const fetchCostBreakdown = (filters: CostFilters, groupBy: GroupBy, split
 
 export const fetchFilterOptions = () => request<FilterOptions>('/costs/filters')
 
+// --- anomalies (GET/PATCH /anomalies, decisions.md D-040) --------------------------------------------
+export type Severity = 'medium' | 'high' | 'critical'
+export type AnomalyStatus = 'open' | 'acknowledged' | 'resolved'
+
+export type AnomalyFilters = {
+  start?: string
+  end?: string
+  provider?: string
+  team?: string
+  severity?: Severity
+  status?: AnomalyStatus
+}
+
+export type Anomaly = {
+  anomaly_id: string
+  usage_date: string
+  day_type: string
+  provider: string
+  team: string
+  environment: string
+  service_name: string
+  service_category: string
+  actual_cost: number
+  expected_cost: number
+  cost_delta: number
+  z_score: number
+  severity: Severity
+  status: AnomalyStatus
+  note: string | null
+  status_updated_by: string | null
+  status_updated_at: string | null
+}
+
+export type AnomalyDetail = Anomaly & { series: { day: string; cost: number }[] }
+
+export const fetchAnomalies = (filters: AnomalyFilters) => request<Anomaly[]>(`/anomalies${query(filters)}`)
+
+export const fetchAnomaly = (id: string) => request<AnomalyDetail>(`/anomalies/${encodeURIComponent(id)}`)
+
+export const updateAnomalyStatus = (id: string, status: AnomalyStatus, note: string) =>
+  request<Anomaly>(`/anomalies/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status, note }),
+  })
+
 // --- endpoints ----------------------------------------------------------------------------------------
 export const fetchHealth = () => request<Health>('/health')
 

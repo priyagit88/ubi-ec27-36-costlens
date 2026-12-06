@@ -29,6 +29,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 ROLES = ("admin", "finops", "team_lead", "viewer")
 SEVERITIES = ("medium", "high", "critical")
+ANOMALY_STATUSES = ("open", "acknowledged", "resolved")
 RUN_STATUSES = ("running", "succeeded", "failed")
 
 
@@ -98,10 +99,14 @@ class DailyTeamCost(Base):
 
 
 class CostAnomaly(Base):
-    """Gold cost_anomalies: one row per flagged day of a series."""
+    """Gold cost_anomalies: one row per flagged day of a series, plus the review status set by users.
+    The pipeline refreshes the numbers but never touches the status columns (decisions.md D-040)."""
 
     __tablename__ = "cost_anomalies"
-    __table_args__ = (CheckConstraint(f"severity IN {SEVERITIES}", name="ck_cost_anomalies_severity"),)
+    __table_args__ = (
+        CheckConstraint(f"severity IN {SEVERITIES}", name="ck_cost_anomalies_severity"),
+        CheckConstraint(f"status IN {ANOMALY_STATUSES}", name="ck_cost_anomalies_status"),
+    )
 
     anomaly_id: Mapped[str] = mapped_column(String(20), primary_key=True)  # stable "anom-<12 hex>"
     usage_date: Mapped[date] = mapped_column(Date, index=True)
@@ -119,6 +124,11 @@ class CostAnomaly(Base):
     z_score: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     severity: Mapped[str] = mapped_column(String(10))
     period: Mapped[str] = mapped_column(String(30))
+    # Review workflow (migration 0002)
+    status: Mapped[str] = mapped_column(String(20), server_default="open")
+    note: Mapped[str | None] = mapped_column(Text)
+    status_updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    status_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class DqResult(Base):

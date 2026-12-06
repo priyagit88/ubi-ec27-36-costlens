@@ -19,6 +19,10 @@ const usdCompact = new Intl.NumberFormat('en-US', {
 // $12,345 - for tooltips, tables and KPI tiles.
 export const money = (value: number) => usd.format(value)
 
+// $1.23 - for anomaly amounts, which are often only a few dollars (whole dollars would show "$1 vs $0").
+const usdCents = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 })
+export const moneyCents = (value: number) => usdCents.format(value)
+
 // $12.3K - for axis ticks and bar-end labels, where space is short.
 export const moneyCompact = (value: number) => usdCompact.format(value)
 

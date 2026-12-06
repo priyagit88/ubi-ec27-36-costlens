@@ -19,11 +19,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from app.auth import create_access_token
+from app.auth import create_access_token, visible_team
 from app.db import get_db
 from app.main import app
 from app.models import DailyTeamCost, User
-from app.routers.costs import visible_team
 from app.seed import seed
 
 TEST_URL = os.getenv("TEST_DATABASE_URL")

@@ -11,13 +11,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy import distinct, func, select
 
-from app.auth import CurrentUser
+from app.auth import CurrentUser, visible_team
 from app.db import DbSession
-from app.models import DailyTeamCost, User
+from app.models import DailyTeamCost
 
 router = APIRouter(prefix="/costs", tags=["costs"])
 
-ALL_TEAMS_ROLES = ("admin", "finops")
 GroupBy = Literal["day", "provider", "team", "environment", "service_category", "service_name"]
 COLUMNS = {
     "day": DailyTeamCost.usage_date,
@@ -37,15 +36,6 @@ class CostFilters(BaseModel):
     environment: str | None = None
     service_category: str | None = None
     measure: Literal["billed", "effective"] = "billed"
-
-
-def visible_team(user: User, requested: str | None) -> str | None:
-    """The team filter to apply for this user. None means "all teams"."""
-    if user.role in ALL_TEAMS_ROLES:
-        return requested
-    if requested and requested != user.team_id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="You can only see your own team's costs")
-    return user.team_id
 
 
 def cost_filters(

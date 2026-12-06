@@ -4,6 +4,7 @@ import { ROLE_LABELS } from '../format'
 
 const LINKS = [
   { to: '/', label: 'Dashboard' },
+  { to: '/anomalies', label: 'Anomalies' },
   { to: '/account', label: 'Account' },
 ]
 

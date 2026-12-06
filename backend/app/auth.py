@@ -67,6 +67,19 @@ def get_current_user(
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+ALL_TEAMS_ROLES = ("admin", "finops")
+
+
+def visible_team(user: User, requested: str | None) -> str | None:
+    """Team filter to apply for this user; None means "all teams". admin and finops see every team
+    (incl. "untagged"); team_lead and viewer only their own team, asking for another one -> 403."""
+    if user.role in ALL_TEAMS_ROLES:
+        return requested
+    if requested and requested != user.team_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="You can only see your own team's data")
+    return user.team_id
+
+
 def require_roles(*roles: str) -> Callable[..., User]:
     """Dependency factory, e.g. `Annotated[User, Depends(require_roles("admin", "finops"))]`.
     Wrong role -> 403."""

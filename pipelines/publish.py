@@ -6,8 +6,12 @@ What is loaded:
     quality/dq_results        -> dq_results
     quality/pipeline_runs/*   -> pipeline_runs   (run history, upserted by run_id)
 
-Idempotent: for each provider + period the old rows are deleted and the new ones inserted inside ONE
-transaction, so re-runs give identical tables and a failure leaves the previous data untouched.
+Idempotent: everything happens inside ONE transaction, so re-runs give identical tables and a failure
+leaves the previous data untouched. Per provider + period:
+    daily_team_cost, dq_results -> old rows deleted, new rows inserted
+    cost_anomalies              -> upserted by anomaly_id: the numbers are refreshed, but the review status
+                                   users set in the app (status, note, ...) is kept; anomalies the detector
+                                   no longer finds are deleted (decisions.md D-040)
 The tables are created by the backend's Alembic migrations; here they are only read from the database
 (reflected), so the pipeline doesn't depend on backend code.
 
@@ -82,6 +86,21 @@ def upsert_runs(engine: Engine, records: list[dict]) -> int:
     return len(records)
 
 
+def _upsert_anomalies(conn, table, provider: str, period: str, rows: list[dict]) -> int:
+    """Insert new anomalies and refresh existing ones, leaving the user-owned status columns alone."""
+    ids = [r["anomaly_id"] for r in rows]
+    # Anomalies of this provider + period that the detector no longer reports
+    conn.execute(delete(table).where(table.c.provider == provider, table.c.period == period,
+                                     table.c.anomaly_id.not_in(ids)))
+    if rows:
+        stmt = insert(table).values(rows)
+        pipeline_columns = [c for c in rows[0] if c != "anomaly_id"]
+        stmt = stmt.on_conflict_do_update(index_elements=["anomaly_id"],
+                                          set_={c: stmt.excluded[c] for c in pipeline_columns})
+        conn.execute(stmt)
+    return len(rows)
+
+
 def publish(storage: StorageAdapter, engine: Engine, start: date, end: date, providers: list[str]) -> dict:
     period = period_label(start, end)
     tables = _reflect(engine).tables
@@ -89,13 +108,17 @@ def publish(storage: StorageAdapter, engine: Engine, start: date, end: date, pro
 
     with engine.begin() as conn:            # one transaction: all of it or none of it
         for provider in providers:
-            for name in ("daily_team_cost", "cost_anomalies"):
-                table = tables[name]
-                rows = _records(read_gold(storage, name, provider, period), period)
-                conn.execute(delete(table).where(table.c.provider == provider, table.c.period == period))
-                if rows:
-                    conn.execute(table.insert(), rows)
-                loaded[name] += len(rows)
+            costs = tables["daily_team_cost"]
+            rows = _records(read_gold(storage, "daily_team_cost", provider, period), period)
+            conn.execute(delete(costs).where(costs.c.provider == provider, costs.c.period == period))
+            if rows:
+                conn.execute(costs.insert(), rows)
+            loaded["daily_team_cost"] += len(rows)
+
+            loaded["cost_anomalies"] += _upsert_anomalies(
+                conn, tables["cost_anomalies"], provider, period,
+                _records(read_gold(storage, "cost_anomalies", provider, period), period),
+            )
 
             dq = tables["dq_results"]
             results = json.loads(storage.read_bytes(results_key(provider, period)))

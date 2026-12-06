@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router'
 import { RequireAuth } from './auth/RequireAuth'
 import { AccountPage } from './pages/AccountPage'
+import { AnomaliesPage } from './pages/AnomaliesPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
 
@@ -13,6 +14,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/" element={protect(<DashboardPage />)} />
+      <Route path="/anomalies" element={protect(<AnomaliesPage />)} />
       <Route path="/account" element={protect(<AccountPage />)} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

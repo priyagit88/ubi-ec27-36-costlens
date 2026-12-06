@@ -107,6 +107,28 @@ def test_rerun_does_not_duplicate_and_keeps_run_history(published):
 
 
 @needs_db
+def test_republish_keeps_the_review_status(published):
+    # A user acknowledges an anomaly in the app; publishing again must refresh numbers, not the status.
+    storage, engine, _, _ = published
+    with engine.begin() as conn:
+        anomaly_id = conn.execute(text("SELECT anomaly_id FROM cost_anomalies LIMIT 1")).scalar_one()
+        conn.execute(text("UPDATE cost_anomalies SET status = 'acknowledged', note = 'known batch job', "
+                          "actual_cost = 0 WHERE anomaly_id = :id"), {"id": anomaly_id})
+    publish(storage, engine, START, END, PROVIDERS)
+    row = scalar_row(engine, "SELECT status, note, actual_cost FROM cost_anomalies WHERE anomaly_id = :id",
+                     id=anomaly_id)
+    assert (row.status, row.note) == ("acknowledged", "known batch job")
+    assert row.actual_cost > 0                         # the number came back from Gold
+    assert db_totals(engine, "cost_anomalies", "actual_cost") == gold_totals(storage, "cost_anomalies",
+                                                                              "actual_cost")
+
+
+def scalar_row(engine, sql: str, **params):
+    with engine.connect() as conn:
+        return conn.execute(text(sql), params).one()
+
+
+@needs_db
 def test_failed_publish_leaves_previous_data_untouched(published, monkeypatch):
     storage, engine, _, _ = published
     before = db_totals(engine, "daily_team_cost", "billed_cost")
