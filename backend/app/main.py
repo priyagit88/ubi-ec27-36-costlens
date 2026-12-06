@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.observability import REQUEST_ID_HEADER, install_request_handling, setup_logging
-from app.routers import anomalies, auth, budgets, costs, health, pipeline
+from app.routers import anomalies, audit, auth, budgets, costs, health, pipeline
 
 settings = get_settings()
 setup_logging(settings.log_level)
@@ -36,3 +36,4 @@ app.include_router(costs.router)
 app.include_router(anomalies.router)
 app.include_router(budgets.router)
 app.include_router(pipeline.router)
+app.include_router(audit.router)

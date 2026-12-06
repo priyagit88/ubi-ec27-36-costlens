@@ -173,7 +173,25 @@ export type Anomaly = {
   status_updated_at: string | null
 }
 
-export type AnomalyDetail = Anomaly & { series: { day: string; cost: number }[] }
+// One row of the append-only audit trail (decisions.md D-046).
+export type AuditEntry = {
+  id: number
+  created_at: string
+  user_id: number
+  user_name: string
+  user_role: Role
+  action: string
+  entity_type: string
+  entity_id: string
+  old_value: Record<string, unknown> | null
+  new_value: Record<string, unknown> | null
+  note: string | null
+}
+
+export type AnomalyDetail = Anomaly & {
+  series: { day: string; cost: number }[]
+  history: AuditEntry[] // every status change, newest first
+}
 
 export const fetchAnomalies = (filters: AnomalyFilters) => request<Anomaly[]>(`/anomalies${query(filters)}`)
 

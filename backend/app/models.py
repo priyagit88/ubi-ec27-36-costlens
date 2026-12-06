@@ -165,3 +165,26 @@ class PipelineRun(Base):
     duration_seconds: Mapped[float | None] = mapped_column(Float)
     error: Mapped[str | None] = mapped_column(Text)
     stages: Mapped[list] = mapped_column(JSONB)                             # per-stage status/seconds/summary
+
+
+class AuditLog(Base):
+    """Append-only audit trail (decisions.md D-046): who did what to which item, when, from what to what.
+
+    Written in the same transaction as the change it records, so a change can't happen without its row.
+    A database trigger (migration 0003) rejects UPDATE, DELETE and TRUNCATE, so the trail can't be rewritten.
+    """
+
+    __tablename__ = "audit_log"
+    __table_args__ = (Index("ix_audit_log_entity", "entity_type", "entity_id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)    # every action has an actor
+    action: Mapped[str] = mapped_column(String(50), index=True)    # e.g. "anomaly.status_changed"
+    entity_type: Mapped[str] = mapped_column(String(30))            # e.g. "anomaly", later "recommendation"
+    entity_id: Mapped[str] = mapped_column(String(64))
+    old_value: Mapped[dict | None] = mapped_column(JSONB)           # the changed fields before ...
+    new_value: Mapped[dict | None] = mapped_column(JSONB)           # ... and after
+    note: Mapped[str | None] = mapped_column(Text)

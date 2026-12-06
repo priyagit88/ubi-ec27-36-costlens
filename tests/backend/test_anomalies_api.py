@@ -146,3 +146,46 @@ def test_status_workflow_and_permissions(api):
     assert api("finops", "PATCH", "/anomalies/anom-checkout1", json={"status": "closed"}).status_code == 422
     too_long = {"status": "open", "note": "x" * 501}
     assert api("finops", "PATCH", "/anomalies/anom-checkout1", json=too_long).status_code == 422
+
+
+# The tests below run after test_status_workflow_and_permissions (file order) and use the changes it made:
+# team_lead acknowledged anom-payments1, finops resolved anom-checkout1; the refused calls wrote nothing.
+
+def test_every_status_change_is_audited(api):
+    entries = api("admin", "GET", "/audit").json()
+    assert [(e["entity_id"], e["user_role"]) for e in entries] == [("anom-checkout1", "finops"),
+                                                                   ("anom-payments1", "team_lead")]
+    lead = entries[1]
+    assert lead["action"] == "anomaly.status_changed" and lead["entity_type"] == "anomaly"
+    assert (lead["old_value"], lead["new_value"]) == ({"status": "open"}, {"status": "acknowledged"})
+    assert (lead["note"], lead["user_name"]) == ("nightly batch moved", "Pat Lead")
+    assert lead["created_at"] is not None
+
+
+def test_detail_shows_the_history(api):
+    api("team_lead", "PATCH", "/anomalies/anom-payments1", json={"status": "resolved"})
+    history = api("team_lead", "GET", "/anomalies/anom-payments1").json()["history"]
+    assert [(h["old_value"]["status"], h["new_value"]["status"]) for h in history] == [
+        ("acknowledged", "resolved"), ("open", "acknowledged")]           # newest first
+    assert api("finops", "GET", "/anomalies/anom-untagged1").json()["history"] == []
+
+
+@pytest.mark.parametrize(
+    ("params", "expected"),
+    [
+        ({"entity_id": "anom-checkout1"}, ["anom-checkout1"]),
+        ({"action": "recommendation.approved"}, []),
+        ({"start": "2000-01-01", "end": "2000-12-31"}, []),
+        ({"limit": 1}, ["anom-payments1"]),
+    ],
+)
+def test_audit_filters(api, params, expected):
+    assert [e["entity_id"] for e in api("finops", "GET", "/audit", params=params).json()] == expected
+
+
+def test_audit_list_is_for_admin_and_finops_only(api):
+    assert api("team_lead", "GET", "/audit").status_code == 403
+    assert api("viewer", "GET", "/audit").status_code == 403
+    assert api("finops", "GET", "/audit", params={"limit": 0}).status_code == 422
+    # Read-only API: no way to change or delete an entry.
+    assert api("admin", "DELETE", "/audit").status_code == 405

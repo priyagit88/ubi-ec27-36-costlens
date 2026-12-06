@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.audit import AuditEntry
+
 Severity = Literal["medium", "high", "critical"]
 AnomalyStatus = Literal["open", "acknowledged", "resolved"]
 
@@ -43,6 +45,7 @@ class SeriesPoint(BaseModel):
 
 class AnomalyDetail(AnomalyOut):
     series: list[SeriesPoint]          # the same team/env/service/provider, +/- 14 days, billed cost
+    history: list[AuditEntry]          # every status change, newest first (decisions.md D-046)
 
 
 class StatusUpdate(BaseModel):

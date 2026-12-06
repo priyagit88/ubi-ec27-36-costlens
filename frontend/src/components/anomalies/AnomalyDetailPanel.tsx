@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ApiError, fetchAnomaly, updateAnomalyStatus, type AnomalyDetail, type AnomalyStatus } from '../../api'
-import { moneyCents, providerName, shortDate, teamName } from '../../format'
+import {
+  ApiError, fetchAnomaly, updateAnomalyStatus, type AnomalyDetail, type AnomalyStatus, type AuditEntry,
+} from '../../api'
+import { dateTime, moneyCents, providerName, ROLE_LABELS, shortDate, teamName } from '../../format'
 import { AnomalySeriesChart } from '../charts/AnomalySeriesChart'
 import { SeverityBadge, StatusBadge } from './Badges'
 
@@ -10,6 +12,35 @@ function Stat({ label, value }: { label: string; value: string }) {
       <dt className="text-xs text-slate-500">{label}</dt>
       <dd className="mt-0.5 font-semibold text-slate-900">{value}</dd>
     </div>
+  )
+}
+
+const STATUS_WORD: Record<string, string> = { open: 'Open', acknowledged: 'Acknowledged', resolved: 'Resolved' }
+
+function statusOf(value: Record<string, unknown> | null): string {
+  const status = value?.status
+  return typeof status === 'string' ? (STATUS_WORD[status] ?? status) : '—'
+}
+
+// The anomaly's audit trail (decisions.md D-046): who changed the status, when, from what to what.
+function History({ entries }: { entries: AuditEntry[] }) {
+  return (
+    <section className="border-t border-slate-100 pt-4" aria-label="Status history">
+      <h3 className="text-sm font-medium text-slate-700">History</h3>
+      {entries.length === 0 ? (
+        <p className="mt-1 text-xs text-slate-500">No status changes yet.</p>
+      ) : (
+        <ol className="mt-2 space-y-2">
+          {entries.map((e) => (
+            <li key={e.id} className="text-xs text-slate-600">
+              <span className="font-medium text-slate-900">{statusOf(e.old_value)} → {statusOf(e.new_value)}</span>
+              {' '}by {e.user_name} ({ROLE_LABELS[e.user_role]}) · <time dateTime={e.created_at}>{dateTime(e.created_at)}</time>
+              {e.note && <p className="mt-0.5 text-slate-500">“{e.note}”</p>}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   )
 }
 
@@ -53,8 +84,9 @@ export function AnomalyDetailPanel({
     setSaving(true)
     setSaveError(null)
     try {
-      const updated = await updateAnomalyStatus(anomalyId, status, note)
-      setDetail((d) => (d ? { ...d, ...updated } : d))
+      await updateAnomalyStatus(anomalyId, status, note)
+      // Reload the detail so the history shows the entry the server just wrote.
+      setDetail(await fetchAnomaly(anomalyId))
       onSaved()
     } catch (err) {
       setSaveError(err instanceof ApiError ? err.message : "Can't reach the API")
@@ -105,13 +137,7 @@ export function AnomalyDetailPanel({
               actual={shown.actual_cost} expected={shown.expected_cost} />
           </div>
 
-          {shown.status_updated_by && (
-            <p className="text-xs text-slate-500">
-              {shown.status} by {shown.status_updated_by}
-              {shown.status_updated_at && ` on ${new Date(shown.status_updated_at).toLocaleString()}`}
-              {shown.note && <>: “{shown.note}”</>}
-            </p>
-          )}
+          <History entries={shown.history} />
 
           {canEdit(shown.team) ? (
             <form onSubmit={handleSave} className="space-y-3 border-t border-slate-100 pt-4">

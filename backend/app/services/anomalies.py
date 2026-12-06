@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.auth import ALL_TEAMS_ROLES, visible_team
 from app.models import CostAnomaly, DailyTeamCost, User
 from app.schemas.anomalies import AnomalyDetail, AnomalyFilters, AnomalyOut, SeriesPoint, StatusUpdate
+from app.services import audit
 from app.services.errors import NotFoundError, PermissionDeniedError
 
 SERIES_WINDOW_DAYS = 14
@@ -80,7 +81,8 @@ def get_anomaly(db: Session, user: User, anomaly_id: str) -> AnomalyDetail:
         .order_by(DailyTeamCost.usage_date)
     )
     points = [SeriesPoint(day=d, cost=round(float(c), 4)) for d, c in series]
-    return AnomalyDetail(**_out(anomaly, updated_by).model_dump(), series=points)
+    return AnomalyDetail(**_out(anomaly, updated_by).model_dump(), series=points,
+                         history=audit.history(db, "anomaly", anomaly.anomaly_id))
 
 
 def update_status(db: Session, user: User, anomaly_id: str, body: StatusUpdate) -> AnomalyOut:
@@ -89,8 +91,12 @@ def update_status(db: Session, user: User, anomaly_id: str, body: StatusUpdate) 
     anomaly, _ = _get_visible(db, user, anomaly_id)
     if user.role not in EDIT_ROLES:
         raise PermissionDeniedError("Viewers can't change anomalies")
+    note = body.note.strip() if body.note and body.note.strip() else None
+    # Same transaction as the change itself (decisions.md D-046): both are saved, or neither.
+    audit.record(db, user, audit.ANOMALY_STATUS_CHANGED, "anomaly", anomaly.anomaly_id,
+                 old_value={"status": anomaly.status}, new_value={"status": body.status}, note=note)
     anomaly.status = body.status
-    anomaly.note = body.note.strip() if body.note and body.note.strip() else None
+    anomaly.note = note
     anomaly.status_updated_by = user.id
     anomaly.status_updated_at = datetime.now(UTC)
     db.commit()
