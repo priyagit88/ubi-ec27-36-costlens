@@ -123,7 +123,9 @@ def test_wrong_password_and_unknown_email_look_the_same(client):
     wrong = login(http, "admin@costlens.example", "nope")
     unknown = login(http, "nobody@costlens.example")
     assert wrong.status_code == unknown.status_code == 401
-    assert wrong.json() == unknown.json() == {"detail": "Invalid email or password"}
+    # Same message; the bodies differ only by their own request_id (decisions.md D-043).
+    assert wrong.json()["detail"] == unknown.json()["detail"] == "Invalid email or password"
+    assert set(wrong.json()) == set(unknown.json()) == {"detail", "request_id"}
 
 
 @needs_db

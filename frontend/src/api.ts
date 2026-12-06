@@ -38,14 +38,23 @@ type LoginResponse = {
   user: User
 }
 
-// An error the API answered with (status code + its `detail` message).
+// An error the API answered with (status code + its `detail` message + the request ID, decisions.md D-043).
 export class ApiError extends Error {
   status: number
+  requestId: string | null
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, requestId: string | null = null) {
     super(message)
     this.status = status
+    this.requestId = requestId
   }
+}
+
+// The API's `detail` is a sentence, or (for 422 validation errors) a list of { msg } objects.
+function detailText(detail: unknown, status: number): string {
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail) && detail.length > 0 && typeof detail[0]?.msg === 'string') return detail[0].msg
+  return `API answered ${status}`
 }
 
 // fetch() + base URL + token + 5 s timeout + readable errors.
@@ -62,7 +71,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   })
   if (!response.ok) {
     const body = await response.json().catch(() => null)
-    throw new ApiError(response.status, body?.detail ?? `API answered ${response.status}`)
+    const requestId: string | null = body?.request_id ?? response.headers.get('X-Request-ID')
+    let message = detailText(body?.detail, response.status)
+    // A server error is our bug: show the ID so the user can quote it and we can find the log lines.
+    if (response.status >= 500 && requestId) message += ` (request ID ${requestId})`
+    throw new ApiError(response.status, message, requestId)
   }
   return (await response.json()) as T
 }

@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import get_settings
@@ -50,6 +50,7 @@ def decode_access_token(token: str) -> dict:
 
 
 def get_current_user(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     db: DbSession,
 ) -> User:
@@ -60,6 +61,7 @@ def get_current_user(
     user = db.get(User, int(claims["sub"]))
     if user is None or not user.is_active:
         raise _unauthorized("User not found or inactive")
+    request.state.user_id = user.id  # for the request log line (app/core/observability.py)
     return user
 
 

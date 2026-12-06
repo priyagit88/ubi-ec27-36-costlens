@@ -15,6 +15,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.observability import setup_logging
 from app.db import SessionLocal
 from app.models import Budget, Team, User
 from app.security import hash_password, verify_password
@@ -99,8 +100,8 @@ def seed(session: Session, password: str) -> None:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s [%(name)s] %(message)s")
     settings = get_settings()
+    setup_logging(settings.log_level)  # same JSON lines as the API
     if not settings.seed_demo_data:
         log.info("SEED_DEMO_DATA is off: nothing seeded")
         return
