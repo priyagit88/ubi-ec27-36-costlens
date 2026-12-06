@@ -26,6 +26,17 @@ export const moneyCents = (value: number) => usdCents.format(value)
 // $12.3K - for axis ticks and bar-end labels, where space is short.
 export const moneyCompact = (value: number) => usdCompact.format(value)
 
+// "2026-12-06T07:27:24Z" -> "Dec 6, 07:27" in the browser's time zone (a moment in time, not a calendar day).
+export function dateTime(iso: string): string {
+  return new Date(iso).toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
+
 // 0.927 -> "93%"
 export const percent = (ratio: number) => `${Math.round(ratio * 100)}%`
 

@@ -5,6 +5,7 @@ import { AccountPage } from './pages/AccountPage'
 import { AnomaliesPage } from './pages/AnomaliesPage'
 import { BudgetsPage } from './pages/BudgetsPage'
 import { DashboardPage } from './pages/DashboardPage'
+import { DataHealthPage } from './pages/DataHealthPage'
 import { LoginPage } from './pages/LoginPage'
 
 const protect = (page: ReactNode) => <RequireAuth>{page}</RequireAuth>
@@ -17,6 +18,7 @@ export default function App() {
       <Route path="/" element={protect(<DashboardPage />)} />
       <Route path="/anomalies" element={protect(<AnomaliesPage />)} />
       <Route path="/budgets" element={protect(<BudgetsPage />)} />
+      <Route path="/data-health" element={protect(<DataHealthPage />)} />
       <Route path="/account" element={protect(<AccountPage />)} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

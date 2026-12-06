@@ -6,6 +6,7 @@ const LINKS = [
   { to: '/', label: 'Dashboard' },
   { to: '/anomalies', label: 'Anomalies' },
   { to: '/budgets', label: 'Budgets' },
+  { to: '/data-health', label: 'Data health' },
   { to: '/account', label: 'Account' },
 ]
 

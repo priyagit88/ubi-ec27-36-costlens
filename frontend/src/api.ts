@@ -222,6 +222,59 @@ export const fetchBudgetOverview = (month?: string) =>
 
 export const fetchUntagged = () => request<UntaggedReport>('/costs/untagged')
 
+// --- data health: pipeline runs + data quality (decisions.md D-042) ----------------------------------
+export type RunStatus = 'running' | 'succeeded' | 'failed'
+export type StageStatus = 'succeeded' | 'failed' | 'skipped'
+export type DqStatus = 'pass' | 'warn' | 'fail'
+
+// A stage summary is whatever the pipeline recorded, e.g. { rows: { aws: 50000, azure: 50000 } }.
+export type SummaryValue = string | number | boolean | null | SummaryValue[] | { [key: string]: SummaryValue }
+
+export type PipelineStage = {
+  name: string
+  status: StageStatus
+  seconds: number
+  summary: Record<string, SummaryValue>
+}
+
+export type PipelineRun = {
+  run_id: string
+  period: string
+  providers: string[]
+  generate: boolean
+  status: RunStatus
+  started_at: string
+  finished_at: string | null
+  duration_seconds: number | null
+  error: string | null
+  stages: PipelineStage[]
+}
+
+export type DqCheck = {
+  check_name: string
+  provider: string
+  period: string
+  severity: 'error' | 'warning'
+  status: DqStatus
+  failed_rows: number
+  total_rows: number
+  details: string
+  run_at: string
+}
+
+export type DataHealth = {
+  data_first_day: string | null
+  data_last_day: string | null
+  latest_run: PipelineRun | null
+  last_success: PipelineRun | null
+  dq: { total: number; passed: number; warnings: number; failed: number; run_at: string | null }
+  detector: { run_id: string; planted: number; caught: number; recall: number; precision: number } | null
+}
+
+export const fetchDataHealth = () => request<DataHealth>('/pipeline/health')
+export const fetchPipelineRuns = () => request<PipelineRun[]>('/pipeline/runs')
+export const fetchDqChecks = () => request<DqCheck[]>('/pipeline/dq')
+
 // --- endpoints ----------------------------------------------------------------------------------------
 export const fetchHealth = () => request<Health>('/health')
 
