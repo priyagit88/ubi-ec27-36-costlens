@@ -1,5 +1,6 @@
 """Publish stage on a real PostgreSQL (decisions.md D-038). Needs TEST_DATABASE_URL (throw-away DB)."""
 
+import json
 import os
 from datetime import date, timedelta
 from pathlib import Path
@@ -13,6 +14,7 @@ import pipelines.publish as publish_module
 from pipelines.gold import read_gold
 from pipelines.publish import main, publish
 from pipelines.run_pipeline import run_pipeline
+from pipelines.silver import read_silver
 from pipelines.storage import LocalStorage
 
 TEST_URL = os.getenv("TEST_DATABASE_URL")
@@ -156,3 +158,38 @@ def test_cli(published, monkeypatch, capsys):
     assert "[publish]" in capsys.readouterr().out
     with engine.connect() as conn:
         assert conn.execute(select(func.count()).select_from(text("pipeline_runs"))).scalar_one() == 2
+
+
+def silver_totals(storage) -> dict[str, tuple[int, float]]:
+    out = {}
+    for p in PROVIDERS:
+        df = read_silver(storage, p, PERIOD)
+        out[p] = (len(df), round(float(df["BilledCost"].sum()), 4))
+    return out
+
+
+@needs_db
+def test_billing_focus_reconciles_with_silver(published):
+    # Every Silver line item is in Postgres once (re-runs replace, never add), with the same billed cost.
+    storage, engine, first, _ = published
+    assert db_totals(engine, "billing_focus", "billed_cost") == silver_totals(storage)
+    publish_summary = next(s for s in first["stages"] if s["name"] == "publish")["summary"]
+    assert publish_summary["billing_focus"] == sum(n for n, _ in silver_totals(storage).values())
+    # Silver line items add up to the Gold daily table (same money, two levels of detail).
+    # (Gold rounds each daily row to 6 decimals, so allow a cent of rounding.)
+    line_items = scalar(engine, "SELECT sum(billed_cost) FROM billing_focus")
+    assert abs(line_items - scalar(engine, "SELECT sum(billed_cost) FROM daily_team_cost")) < 0.01
+
+
+@needs_db
+def test_billing_focus_columns_and_tags(published):
+    storage, engine, _, _ = published
+    silver = read_silver(storage, "aws", PERIOD).iloc[0]
+    row = scalar_row(engine, "SELECT * FROM billing_focus WHERE provider = 'aws' AND line_item_id = :id",
+                     id=silver["x_LineItemId"])
+    assert (row.service_name, row.resource_id, row.x_team) == (silver["ServiceName"], silver["ResourceId"],
+                                                              silver["x_Team"])
+    assert row.charge_period_start == silver["ChargePeriodStart"].to_pydatetime()
+    assert row.tags == json.loads(silver["Tags"])                  # stored as real JSON ...
+    tagged_env = scalar(engine, "SELECT count(*) FROM billing_focus WHERE tags->>'environment' = 'prod'")
+    assert tagged_env > 0                                          # ... so it can be queried

@@ -1,6 +1,7 @@
 """Publish stage: copy the pipeline's results into PostgreSQL for the API and dashboard (decisions.md D-038).
 
 What is loaded:
+    silver/billing_focus      -> billing_focus   (FOCUS line items, columns in snake_case, decisions.md D-048)
     gold/daily_team_cost      -> daily_team_cost
     gold/cost_anomalies       -> cost_anomalies
     quality/dq_results        -> dq_results
@@ -8,7 +9,7 @@ What is loaded:
 
 Idempotent: everything happens inside ONE transaction, so re-runs give identical tables and a failure
 leaves the previous data untouched. Per provider + period:
-    daily_team_cost, dq_results -> old rows deleted, new rows inserted
+    billing_focus, daily_team_cost, dq_results -> old rows deleted, new rows inserted
     cost_anomalies              -> upserted by anomaly_id: the numbers are refreshed, but the review status
                                    users set in the app (status, note, ...) is kept; anomalies the detector
                                    no longer finds are deleted (decisions.md D-040)
@@ -32,9 +33,10 @@ from sqlalchemy.dialects.postgresql import insert
 from pipelines.bronze import period_label
 from pipelines.gold import read_gold
 from pipelines.quality import results_key
+from pipelines.silver import read_silver
 from pipelines.storage import StorageAdapter, get_storage
 
-TABLES = ["daily_team_cost", "cost_anomalies", "dq_results", "pipeline_runs"]
+TABLES = ["billing_focus", "daily_team_cost", "cost_anomalies", "dq_results", "pipeline_runs"]
 RUNS_PREFIX = "quality/pipeline_runs"
 
 
@@ -53,6 +55,46 @@ def _records(df: pd.DataFrame, period: str) -> list[dict]:
     for row in rows:                        # parquet dates may come back as Timestamps
         if isinstance(row.get("usage_date"), pd.Timestamp):
             row["usage_date"] = row["usage_date"].date()
+    return rows
+
+
+# Silver (FOCUS) column -> billing_focus column. Spelled out so each mapping can be read and checked.
+FOCUS_TO_DB = {
+    "x_LineItemId": "line_item_id",
+    "ProviderName": "provider_name",
+    "BillingAccountId": "billing_account_id",
+    "SubAccountId": "sub_account_id",
+    "ChargePeriodStart": "charge_period_start",
+    "ChargePeriodEnd": "charge_period_end",
+    "ChargeCategory": "charge_category",
+    "ChargeDescription": "charge_description",
+    "ServiceName": "service_name",
+    "ServiceCategory": "service_category",
+    "ResourceId": "resource_id",
+    "RegionId": "region_id",
+    "ConsumedQuantity": "consumed_quantity",
+    "ConsumedUnit": "consumed_unit",
+    "BilledCost": "billed_cost",
+    "EffectiveCost": "effective_cost",
+    "BillingCurrency": "billing_currency",
+    "Tags": "tags",
+    "x_Team": "x_team",
+    "x_Environment": "x_environment",
+    "x_CostCenter": "x_cost_center",
+    "x_SourceFile": "x_source_file",
+}
+
+
+def _focus_records(df: pd.DataFrame, provider: str, period: str) -> list[dict]:
+    """Silver rows as billing_focus rows: renamed columns, Python datetimes, Tags as JSON, NaN -> NULL."""
+    df = df.rename(columns=FOCUS_TO_DB)[list(FOCUS_TO_DB.values())]
+    df = df.astype(object).where(df.notna(), None)
+    rows = df.assign(provider=provider, period=period).to_dict("records")
+    for row in rows:
+        for column in ("charge_period_start", "charge_period_end"):
+            if isinstance(row[column], pd.Timestamp):
+                row[column] = row[column].to_pydatetime()
+        row["tags"] = json.loads(row["tags"]) if row["tags"] else None
     return rows
 
 
@@ -104,10 +146,17 @@ def _upsert_anomalies(conn, table, provider: str, period: str, rows: list[dict])
 def publish(storage: StorageAdapter, engine: Engine, start: date, end: date, providers: list[str]) -> dict:
     period = period_label(start, end)
     tables = _reflect(engine).tables
-    loaded = {"daily_team_cost": 0, "cost_anomalies": 0, "dq_results": 0}
+    loaded = {"billing_focus": 0, "daily_team_cost": 0, "cost_anomalies": 0, "dq_results": 0}
 
     with engine.begin() as conn:            # one transaction: all of it or none of it
         for provider in providers:
+            focus = tables["billing_focus"]
+            rows = _focus_records(read_silver(storage, provider, period), provider, period)
+            conn.execute(delete(focus).where(focus.c.provider == provider, focus.c.period == period))
+            if rows:
+                conn.execute(focus.insert(), rows)
+            loaded["billing_focus"] += len(rows)
+
             costs = tables["daily_team_cost"]
             rows = _records(read_gold(storage, "daily_team_cost", provider, period), period)
             conn.execute(delete(costs).where(costs.c.provider == provider, costs.c.period == period))

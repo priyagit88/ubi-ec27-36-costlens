@@ -188,3 +188,46 @@ class AuditLog(Base):
     old_value: Mapped[dict | None] = mapped_column(JSONB)           # the changed fields before ...
     new_value: Mapped[dict | None] = mapped_column(JSONB)           # ... and after
     note: Mapped[str | None] = mapped_column(Text)
+
+
+class BillingFocus(Base):
+    """Silver billing_focus: one row per billing line item in FOCUS form (decisions.md D-048), ~50k per
+    provider for 90 days. Loaded by the pipeline's publish stage; the API reads it, never writes it.
+
+    Columns are the Silver (FOCUS) columns in snake_case: BilledCost -> billed_cost, ServiceName ->
+    service_name, ResourceId -> resource_id, ChargePeriodStart -> charge_period_start, Tags -> tags, ...
+    Our own extensions keep FOCUS's `x_` prefix (x_team, x_environment, ...).
+    `provider` (aws | azure) and `period` are the pipeline partition, so a reload replaces exactly them.
+    """
+
+    __tablename__ = "billing_focus"
+    __table_args__ = (
+        UniqueConstraint("provider", "period", "line_item_id", name="uq_billing_focus_line"),
+        Index("ix_billing_focus_team_start", "x_team", "charge_period_start"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    line_item_id: Mapped[str] = mapped_column(String(40))                   # x_LineItemId
+    provider: Mapped[str] = mapped_column(String(20))
+    provider_name: Mapped[str] = mapped_column(String(50))
+    billing_account_id: Mapped[str] = mapped_column(String(50))
+    sub_account_id: Mapped[str] = mapped_column(String(100))
+    charge_period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    charge_period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    charge_category: Mapped[str] = mapped_column(String(30))
+    charge_description: Mapped[str | None] = mapped_column(String(200))
+    service_name: Mapped[str] = mapped_column(String(100))
+    service_category: Mapped[str] = mapped_column(String(50))
+    resource_id: Mapped[str | None] = mapped_column(String(300), index=True)
+    region_id: Mapped[str | None] = mapped_column(String(50))
+    consumed_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
+    consumed_unit: Mapped[str | None] = mapped_column(String(30))
+    billed_cost: Mapped[Decimal] = mapped_column(Numeric(14, 6))
+    effective_cost: Mapped[Decimal] = mapped_column(Numeric(14, 6))
+    billing_currency: Mapped[str] = mapped_column(String(3))
+    tags: Mapped[dict | None] = mapped_column(JSONB)
+    x_team: Mapped[str] = mapped_column(String(50))
+    x_environment: Mapped[str] = mapped_column(String(20))
+    x_cost_center: Mapped[str] = mapped_column(String(20))
+    x_source_file: Mapped[str] = mapped_column(String(200))
+    period: Mapped[str] = mapped_column(String(30))
