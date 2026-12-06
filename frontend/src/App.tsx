@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router'
 import { RequireAuth } from './auth/RequireAuth'
 import { AccountPage } from './pages/AccountPage'
 import { AnomaliesPage } from './pages/AnomaliesPage'
+import { BudgetsPage } from './pages/BudgetsPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
 
@@ -15,6 +16,7 @@ export default function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/" element={protect(<DashboardPage />)} />
       <Route path="/anomalies" element={protect(<AnomaliesPage />)} />
+      <Route path="/budgets" element={protect(<BudgetsPage />)} />
       <Route path="/account" element={protect(<AccountPage />)} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

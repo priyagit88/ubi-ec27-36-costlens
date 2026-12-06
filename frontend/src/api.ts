@@ -172,6 +172,56 @@ export const updateAnomalyStatus = (id: string, status: AnomalyStatus, note: str
     body: JSON.stringify({ status, note }),
   })
 
+// --- budgets + untagged cost (decisions.md D-041) -----------------------------------------------------
+export type BudgetStatus = 'on_track' | 'at_risk' | 'over'
+
+export type TeamBudget = {
+  team: string
+  budget: number
+  actual: number
+  forecast: number
+  forecast_pct: number | null
+  status: BudgetStatus
+}
+
+export type MonthBudget = {
+  month: string
+  budget: number
+  actual: number
+  forecast: number
+  complete: boolean
+  status: BudgetStatus
+}
+
+export type BudgetOverview = {
+  as_of: string | null
+  month: string
+  months: string[]
+  days_in_month: number
+  days_with_data: number
+  budget: number
+  actual: number
+  forecast: number
+  forecast_pct: number | null
+  status: BudgetStatus
+  method: string
+  teams: TeamBudget[]
+  history: MonthBudget[]
+}
+
+export type UntaggedReport = {
+  untagged_cost: number
+  total_cost: number
+  share: number
+  months: { month: string; untagged_cost: number; total_cost: number; share: number }[]
+  top_services: { service_name: string; provider: string; cost: number }[]
+}
+
+export const fetchBudgetOverview = (month?: string) =>
+  request<BudgetOverview>(`/budgets/overview${query({ month })}`)
+
+export const fetchUntagged = () => request<UntaggedReport>('/costs/untagged')
+
 // --- endpoints ----------------------------------------------------------------------------------------
 export const fetchHealth = () => request<Health>('/health')
 

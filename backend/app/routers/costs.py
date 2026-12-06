@@ -1,7 +1,8 @@
 """Cost API for the dashboard (decisions.md D-039). Reads the daily_team_cost table published by the pipeline.
 
-All three endpoints take the same filters. Team visibility is enforced here, not in the browser:
+summary, breakdown and filters take the same filters. Team visibility is enforced here, not in the browser:
 admin and finops see every team (including "untagged"); team_lead and viewer only ever get their own team.
+GET /costs/untagged (decisions.md D-041) is for admin and finops only: untagged cost belongs to no team.
 """
 
 from datetime import date
@@ -11,9 +12,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy import distinct, func, select
 
-from app.auth import CurrentUser, visible_team
+from app.auth import ALL_TEAMS_ROLES, CurrentUser, require_roles, visible_team
 from app.db import DbSession
-from app.models import DailyTeamCost
+from app.models import DailyTeamCost, User
 
 router = APIRouter(prefix="/costs", tags=["costs"])
 
@@ -183,4 +184,66 @@ def filter_options(user: CurrentUser, db: DbSession) -> FilterOptions:
         teams=values(DailyTeamCost.team),
         environments=values(DailyTeamCost.environment),
         service_categories=values(DailyTeamCost.service_category),
+    )
+
+
+# --- untagged cost (admin + finops) ---------------------------------------------------------------------
+
+UNTAGGED = "untagged"
+TOP_UNTAGGED_SERVICES = 8
+
+
+class UntaggedMonth(BaseModel):
+    month: date
+    untagged_cost: float
+    total_cost: float
+    share: float                   # untagged / total, e.g. 0.055 = 5.5%
+
+
+class UntaggedService(BaseModel):
+    service_name: str
+    provider: str
+    cost: float
+
+
+class UntaggedReport(BaseModel):
+    untagged_cost: float
+    total_cost: float
+    share: float
+    months: list[UntaggedMonth]
+    top_services: list[UntaggedService]
+
+
+AllTeamsUser = Annotated[User, Depends(require_roles(*ALL_TEAMS_ROLES))]
+
+
+@router.get("/untagged", response_model=UntaggedReport)
+def untagged_cost(user: AllTeamsUser, db: DbSession) -> UntaggedReport:
+    """Billed cost without a team tag: share of total spend per month and the services causing it."""
+    month_col = func.date_trunc("month", DailyTeamCost.usage_date)
+    untagged = func.coalesce(func.sum(DailyTeamCost.billed_cost).filter(DailyTeamCost.team == UNTAGGED), 0)
+    total = func.sum(DailyTeamCost.billed_cost)
+
+    def share(part: float, whole: float) -> float:
+        return round(part / whole, 4) if whole else 0.0
+
+    months = [
+        UntaggedMonth(month=m.date(), untagged_cost=round(float(u), 2), total_cost=round(float(t), 2),
+                      share=share(float(u), float(t)))
+        for m, u, t in db.execute(select(month_col, untagged, total).group_by(month_col).order_by(month_col))
+    ]
+    cost = func.sum(DailyTeamCost.billed_cost).label("cost")
+    top = db.execute(
+        select(DailyTeamCost.service_name, DailyTeamCost.provider, cost)
+        .where(DailyTeamCost.team == UNTAGGED)
+        .group_by(DailyTeamCost.service_name, DailyTeamCost.provider)
+        .order_by(cost.desc())
+        .limit(TOP_UNTAGGED_SERVICES)
+    )
+    top_services = [UntaggedService(service_name=s, provider=p, cost=round(float(c), 2)) for s, p, c in top]
+    untagged_total = sum(m.untagged_cost for m in months)
+    grand_total = sum(m.total_cost for m in months)
+    return UntaggedReport(
+        untagged_cost=round(untagged_total, 2), total_cost=round(grand_total, 2),
+        share=share(untagged_total, grand_total), months=months, top_services=top_services,
     )

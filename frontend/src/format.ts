@@ -26,6 +26,19 @@ export const moneyCents = (value: number) => usdCents.format(value)
 // $12.3K - for axis ticks and bar-end labels, where space is short.
 export const moneyCompact = (value: number) => usdCompact.format(value)
 
+// 0.927 -> "93%"
+export const percent = (ratio: number) => `${Math.round(ratio * 100)}%`
+
+// "2026-11-01" -> "Nov 2026" (calendar month, no timezone shift).
+export function monthName(isoDay: string): string {
+  const [year, month] = isoDay.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-US', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
 // "2026-09-01" -> "Sep 1" (the date is read as a calendar day, so no timezone shift).
 export function shortDate(isoDay: string): string {
   const [year, month, day] = isoDay.split('-').map(Number)

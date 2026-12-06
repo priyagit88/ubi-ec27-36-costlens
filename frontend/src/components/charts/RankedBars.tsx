@@ -15,12 +15,14 @@ export function RankedBars({
   items,
   label,
   columnName,
+  labelWidth = 120,
 }: {
   title: string
   subtitle: string
   items: BreakdownItem[]
   label: (key: string) => string
   columnName: string
+  labelWidth?: number // room for the category names (long service names need more)
 }) {
   const data = items.map((i) => ({ name: label(i.key), cost: i.cost }))
   const ticks = niceTicks(Math.max(0, ...data.map((d) => d.cost)))
@@ -38,7 +40,7 @@ export function RankedBars({
               <CartesianGrid stroke={INK.grid} horizontal={false} />
               <XAxis type="number" ticks={ticks} domain={[0, ticks[ticks.length - 1]]}
                 tickFormatter={moneyCompact} tick={AXIS_TICK} stroke={INK.axis} />
-              <YAxis type="category" dataKey="name" tick={AXIS_TICK} stroke={INK.axis} width={120} />
+              <YAxis type="category" dataKey="name" tick={AXIS_TICK} stroke={INK.axis} width={labelWidth} />
               <Tooltip formatter={(value) => [money(Number(value)), 'Cost']} cursor={{ fill: '#f1f5f9' }} />
               <Bar
                 dataKey="cost"
