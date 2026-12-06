@@ -1,5 +1,6 @@
 # Keep the image build small and reproducible: dependencies are installed fresh inside the image.
 node_modules
 dist
+coverage
 .env
 .env.*

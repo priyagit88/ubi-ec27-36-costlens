@@ -18,6 +18,7 @@ htmlcov/
 # Node
 node_modules/
 frontend/dist/
+frontend/coverage/
 
 # Generated data (commit only data/sample/)
 data/*
