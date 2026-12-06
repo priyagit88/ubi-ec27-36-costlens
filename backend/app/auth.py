@@ -1,8 +1,10 @@
 """Login tokens (JWT) and role checks (decisions.md D-037).
 
-Flow: POST /auth/login checks email + password and returns a signed JWT. The browser sends it back on
-every request as `Authorization: Bearer <token>`. `get_current_user` verifies the signature and expiry,
-then loads the user; `require_roles(...)` additionally limits an endpoint to some roles.
+Flow: POST /auth/login (JSON, used by the frontend) or POST /auth/token (the standard OAuth2 password form,
+used by the Authorize button in /docs, decisions.md D-045) checks email + password and returns a signed JWT.
+The client sends it back on every request as `Authorization: Bearer <token>`. `get_current_user` verifies
+the signature and expiry, then loads the user; `require_roles(...)` additionally limits an endpoint to
+some roles.
 """
 
 from collections.abc import Callable
@@ -11,7 +13,7 @@ from typing import Annotated
 
 import jwt
 from fastapi import Depends, HTTPException, Request, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import OAuth2PasswordBearer
 
 from app.core.config import get_settings
 from app.db import DbSession
@@ -20,8 +22,9 @@ from app.services.errors import PermissionDeniedError
 
 ALGORITHM = "HS256"
 
-# auto_error=False: we raise our own 401 with a clear message instead of FastAPI's default 403.
-_bearer = HTTPBearer(auto_error=False)
+# OAuth2 password flow: reads `Authorization: Bearer <token>`; tokenUrl tells /docs where to log in.
+# auto_error=False: we raise our own 401 with a clear message instead of FastAPI's default one.
+_oauth2 = OAuth2PasswordBearer(tokenUrl="/auth/token", auto_error=False)
 
 
 def _unauthorized(detail: str) -> HTTPException:
@@ -52,12 +55,12 @@ def decode_access_token(token: str) -> dict:
 
 def get_current_user(
     request: Request,
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    token: Annotated[str | None, Depends(_oauth2)],
     db: DbSession,
 ) -> User:
-    if credentials is None:
+    if not token:
         raise _unauthorized("Not logged in")
-    claims = decode_access_token(credentials.credentials)
+    claims = decode_access_token(token)
     # Load the user fresh: a deactivated user or a changed role takes effect immediately.
     user = db.get(User, int(claims["sub"]))
     if user is None or not user.is_active:

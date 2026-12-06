@@ -17,8 +17,13 @@ class UserOut(BaseModel):
     team_name: str | None
 
 
-class LoginResponse(BaseModel):
+class TokenResponse(BaseModel):
+    """The OAuth2 token response (RFC 6749 §5.1): what POST /auth/token returns."""
     access_token: str
     token_type: Literal["bearer"] = "bearer"
     expires_in: int          # seconds
+
+
+class LoginResponse(TokenResponse):
+    """POST /auth/login also returns the user, so the frontend needs no second call."""
     user: UserOut

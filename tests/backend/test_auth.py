@@ -137,3 +137,43 @@ def test_inactive_user_cannot_log_in_or_use_old_token(client):
         conn.execute(update(User).where(User.email == email).values(is_active=False))
     assert login(http, email).status_code == 401
     assert http.get("/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+
+# ---------- OAuth2 password flow: POST /auth/token (decisions.md D-045) ----------
+
+def test_docs_advertise_the_oauth2_password_flow():
+    schemes = TestClient(app).get("/openapi.json").json()["components"]["securitySchemes"]
+    assert schemes == {"OAuth2PasswordBearer": {
+        "type": "oauth2", "flows": {"password": {"scopes": {}, "tokenUrl": "/auth/token"}}}}
+
+
+def test_non_bearer_authorization_is_401():
+    resp = TestClient(app).get("/auth/me", headers={"Authorization": "Basic dXNlcjpwYXNz"})
+    assert resp.status_code == 401 and resp.json()["detail"] == "Not logged in"
+
+
+@needs_db
+def test_token_form_gives_a_working_token(client):
+    http, _ = client
+    resp = http.post("/auth/token", data={"username": "finops@costlens.example", "password": PASSWORD})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert set(body) == {"access_token", "token_type", "expires_in"} and body["token_type"] == "bearer"
+    me = http.get("/auth/me", headers={"Authorization": f"Bearer {body['access_token']}"})
+    assert me.status_code == 200 and me.json()["role"] == "finops"
+
+
+@needs_db
+def test_token_form_rejects_a_wrong_password(client):
+    http, _ = client
+    resp = http.post("/auth/token", data={"username": "finops@costlens.example", "password": "nope"})
+    assert resp.status_code == 401
+    assert resp.json()["detail"] == "Invalid email or password"
+    assert resp.headers["WWW-Authenticate"] == "Bearer"
+
+
+@needs_db
+def test_token_needs_the_form_not_json(client):
+    http, _ = client
+    resp = http.post("/auth/token", json={"username": "finops@costlens.example", "password": PASSWORD})
+    assert resp.status_code == 422
