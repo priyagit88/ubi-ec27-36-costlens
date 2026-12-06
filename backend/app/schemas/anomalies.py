@@ -1,0 +1,50 @@
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+Severity = Literal["medium", "high", "critical"]
+AnomalyStatus = Literal["open", "acknowledged", "resolved"]
+
+
+class AnomalyFilters(BaseModel):
+    start: date | None = None
+    end: date | None = None
+    provider: str | None = None
+    team: str | None = None
+    severity: Severity | None = None
+    status: AnomalyStatus | None = None
+
+
+class AnomalyOut(BaseModel):
+    anomaly_id: str
+    usage_date: date
+    day_type: str
+    provider: str
+    team: str
+    environment: str
+    service_name: str
+    service_category: str
+    actual_cost: float
+    expected_cost: float
+    cost_delta: float
+    z_score: float
+    severity: Severity
+    status: AnomalyStatus
+    note: str | None
+    status_updated_by: str | None     # the user's name
+    status_updated_at: datetime | None
+
+
+class SeriesPoint(BaseModel):
+    day: date
+    cost: float
+
+
+class AnomalyDetail(AnomalyOut):
+    series: list[SeriesPoint]          # the same team/env/service/provider, +/- 14 days, billed cost
+
+
+class StatusUpdate(BaseModel):
+    status: AnomalyStatus
+    note: str | None = Field(default=None, max_length=500)

@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
@@ -24,6 +23,7 @@ from app.db import get_db
 from app.main import app
 from app.models import DailyTeamCost, User
 from app.seed import seed
+from app.services.errors import PermissionDeniedError
 
 TEST_URL = os.getenv("TEST_DATABASE_URL")
 needs_db = pytest.mark.skipif(not TEST_URL, reason="TEST_DATABASE_URL not set (throw-away Postgres)")
@@ -46,7 +46,7 @@ def test_team_roles_are_forced_to_their_team(role):
     user = User(role=role, team_id="payments")
     assert visible_team(user, None) == "payments"
     assert visible_team(user, "payments") == "payments"
-    with pytest.raises(HTTPException) as err:
+    with pytest.raises(PermissionDeniedError) as err:  # the API answers 403 (decisions.md D-044)
         visible_team(user, "checkout")
     assert err.value.status_code == 403
 

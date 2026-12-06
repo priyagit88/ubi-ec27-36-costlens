@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.core.observability import REQUEST_ID_HEADER, JsonFormatter, install_request_handling
 from app.main import app as real_app
+from app.services.errors import AuthenticationError, NotFoundError, PermissionDeniedError
 
 
 def build_app() -> FastAPI:
@@ -37,6 +38,12 @@ def build_app() -> FastAPI:
     @test_app.get("/health")
     def health():
         return {"status": "ok"}
+
+    # Errors from the service layer (decisions.md D-044)
+    @test_app.get("/service/{kind}")
+    def service(kind: str):
+        errors = {"missing": NotFoundError, "denied": PermissionDeniedError, "login": AuthenticationError}
+        raise errors[kind](f"service says {kind}")
 
     return test_app
 
@@ -152,3 +159,12 @@ def test_real_app_exposes_the_header_to_the_browser():
     )
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
     assert REQUEST_ID_HEADER.lower() in response.headers["access-control-expose-headers"].lower()
+
+
+@pytest.mark.parametrize(("kind", "status"), [("missing", 404), ("denied", 403), ("login", 401)])
+def test_service_errors_become_http_errors(client, kind, status):
+    response = client.get(f"/service/{kind}", headers={REQUEST_ID_HEADER: "req-svc"})
+    assert response.status_code == status
+    assert response.json() == {"detail": f"service says {kind}", "request_id": "req-svc"}
+    # a 401 tells the client which auth scheme to use, like FastAPI's own 401s
+    assert ("www-authenticate" in response.headers) == (status == 401)

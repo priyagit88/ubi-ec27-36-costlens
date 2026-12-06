@@ -16,6 +16,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.core.config import get_settings
 from app.db import DbSession
 from app.models import User
+from app.services.errors import PermissionDeniedError
 
 ALGORITHM = "HS256"
 
@@ -78,7 +79,8 @@ def visible_team(user: User, requested: str | None) -> str | None:
     if user.role in ALL_TEAMS_ROLES:
         return requested
     if requested and requested != user.team_id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="You can only see your own team's data")
+        # A service error (not HTTPException), because services call this too (decisions.md D-044).
+        raise PermissionDeniedError("You can only see your own team's data")
     return user.team_id
 
 
