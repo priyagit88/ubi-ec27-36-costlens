@@ -4,5 +4,10 @@ uvicorn[standard]==0.55.0
 pydantic-settings==2.16.4
 sqlalchemy==2.1.9
 psycopg[binary]==3.3.9
+alembic==1.20.1
+pwdlib[argon2]==0.4.2
+pyjwt==2.15.1
+# Needed by FastAPI to read the OAuth2 password form at POST /auth/token (decisions.md D-045).
+python-multipart==0.0.34
 # FastAPI 0.165 breaks with opentelemetry-api 1.46.0 (get_logger signature changed), so stay on 1.45.x.
 opentelemetry-api==1.45.3

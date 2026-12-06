@@ -43,8 +43,11 @@ def test_full_run_succeeds_and_records_every_stage(two_runs):
     storage, first, _, _ = two_runs
     assert first["status"] == "succeeded" and first["error"] is None
     assert [s["name"] for s in first["stages"]] == [
-        "generate", "bronze", "silver", "quality", "gold", "anomalies", "evaluate"]
-    assert all(s["status"] == "succeeded" for s in first["stages"])
+        "generate", "bronze", "silver", "quality", "gold", "anomalies", "evaluate", "publish"]
+    assert all(s["status"] == "succeeded" for s in first["stages"][:-1])
+    # No PIPELINE_DATABASE_URL in these tests, so publish is skipped (tests/pipelines/test_publish.py).
+    assert stage(first, "publish") == {"name": "publish", "status": "skipped", "seconds": 0.0,
+                                       "summary": {"reason": "PIPELINE_DATABASE_URL not set"}}
     assert stage(first, "silver")["summary"]["rows"] == {"aws": ROWS, "azure": ROWS}
     assert stage(first, "quality")["summary"]["failed"] == 0
     saved = json.loads(storage.read_bytes(run_key(first["run_id"])))
@@ -80,7 +83,8 @@ def test_error_level_dq_failure_stops_before_gold(two_runs, tmp_path):
     assert record["status"] == "failed"
     assert record["error"].startswith("quality: DataQualityError")
     assert stage(record, "quality")["status"] == "failed"
-    assert [stage(record, n)["status"] for n in ("gold", "anomalies", "evaluate")] == ["skipped"] * 3
+    later = ("gold", "anomalies", "evaluate", "publish")
+    assert [stage(record, n)["status"] for n in later] == ["skipped"] * 4
     assert storage.list("gold") == []
     assert storage.exists(run_key(record["run_id"]))       # failed runs are recorded too
 

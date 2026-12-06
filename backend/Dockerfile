@@ -19,4 +19,7 @@ USER appuser
 
 WORKDIR /srv/backend
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Apply database migrations first (Alembic skips ones already applied), then seed demo data
+# (only when SEED_DEMO_DATA=true; safe to repeat), then start the API.
+# `exec` makes uvicorn the main process, so `docker compose stop` shuts it down cleanly.
+CMD ["sh", "-c", "alembic upgrade head && python -m app.seed && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
