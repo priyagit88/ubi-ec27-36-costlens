@@ -118,7 +118,28 @@ export type FilterOptions = {
   teams: string[]
   environments: string[]
   service_categories: string[]
+  services: string[]
 }
+
+// One page of a list endpoint (decisions.md D-047): ?limit=&offset= in, { items, total, ... } out.
+export type Page<T> = { items: T[]; total: number; limit: number; offset: number }
+export type Paging = { q?: string; limit?: string; offset?: string }
+export const PAGE_SIZE = 50
+
+// GET /costs?team=&service=: the Gold daily rows, filtered, searched, sorted and paged.
+export type CostSort = 'date_desc' | 'date_asc' | 'cost_desc' | 'cost_asc'
+export type CostListFilters = Omit<CostFilters, 'measure'> & Paging & { service?: string; sort?: CostSort }
+export type CostRow = {
+  usage_date: string
+  provider: string
+  team: string
+  environment: string
+  service_name: string
+  service_category: string
+  billed_cost: number
+  effective_cost: number
+}
+export type CostPage = Page<CostRow> & { billed_total: number; effective_total: number }
 
 // Only non-empty filters go into the query string.
 function query(params: Record<string, string | undefined>): string {
@@ -140,6 +161,8 @@ export const fetchCostBreakdown = (filters: CostFilters, groupBy: GroupBy, split
 
 export const fetchFilterOptions = () => request<FilterOptions>('/costs/filters')
 
+export const fetchCosts = (filters: CostListFilters) => request<CostPage>(`/costs${query(filters)}`)
+
 // --- anomalies (GET/PATCH /anomalies, decisions.md D-040) --------------------------------------------
 export type Severity = 'medium' | 'high' | 'critical'
 export type AnomalyStatus = 'open' | 'acknowledged' | 'resolved'
@@ -151,7 +174,7 @@ export type AnomalyFilters = {
   team?: string
   severity?: Severity
   status?: AnomalyStatus
-}
+} & Paging
 
 export type Anomaly = {
   anomaly_id: string
@@ -193,7 +216,9 @@ export type AnomalyDetail = Anomaly & {
   history: AuditEntry[] // every status change, newest first
 }
 
-export const fetchAnomalies = (filters: AnomalyFilters) => request<Anomaly[]>(`/anomalies${query(filters)}`)
+export type AnomalyPage = Page<Anomaly> & { status_counts: Record<AnomalyStatus, number> }
+
+export const fetchAnomalies = (filters: AnomalyFilters) => request<AnomalyPage>(`/anomalies${query(filters)}`)
 
 export const fetchAnomaly = (id: string) => request<AnomalyDetail>(`/anomalies/${encodeURIComponent(id)}`)
 
@@ -303,7 +328,9 @@ export type DataHealth = {
 }
 
 export const fetchDataHealth = () => request<DataHealth>('/pipeline/health')
-export const fetchPipelineRuns = () => request<PipelineRun[]>('/pipeline/runs')
+// The data health page shows the 20 newest runs.
+export const fetchPipelineRuns = () =>
+  request<Page<PipelineRun>>('/pipeline/runs?limit=20').then((page) => page.items)
 export const fetchDqChecks = () => request<DqCheck[]>('/pipeline/dq')
 
 // --- endpoints ----------------------------------------------------------------------------------------

@@ -82,7 +82,7 @@ def api():
 
 
 def ids(response):
-    return [a["anomaly_id"] for a in response.json()]
+    return [a["anomaly_id"] for a in response.json()["items"]]
 
 
 def test_login_required():
@@ -92,7 +92,7 @@ def test_login_required():
 def test_list_newest_first_with_status_open(api):
     resp = api("finops", "GET", "/anomalies")
     assert ids(resp) == ["anom-untagged1", "anom-payments1", "anom-checkout1"]
-    first = resp.json()[1]
+    first = resp.json()["items"][1]
     assert first["status"] == "open" and first["status_updated_by"] is None
     assert (first["actual_cost"], first["expected_cost"], first["z_score"]) == (400.0, 100.0, 60.0)
 
@@ -109,6 +109,30 @@ def test_list_newest_first_with_status_open(api):
 )
 def test_filters(api, params, expected):
     assert ids(api("admin", "GET", "/anomalies", params=params)) == expected
+
+
+@pytest.mark.parametrize(
+    ("q", "expected"),
+    [
+        ("ec2", ["anom-untagged1", "anom-payments1", "anom-checkout1"]),   # service name, any case
+        ("CHECKOUT", ["anom-checkout1"]),                                   # team
+        ("anom-untagged", ["anom-untagged1"]),                              # id
+        ("50%", []),                                                        # % is literal, not a wildcard
+        ("  ", ["anom-untagged1", "anom-payments1", "anom-checkout1"]),     # blank = no search
+    ],
+)
+def test_search(api, q, expected):
+    assert ids(api("admin", "GET", "/anomalies", params={"q": q})) == expected
+
+
+def test_paging_and_status_counts(api):
+    body = api("finops", "GET", "/anomalies", params={"limit": 2, "offset": 1}).json()
+    assert [a["anomaly_id"] for a in body["items"]] == ["anom-payments1", "anom-checkout1"]
+    assert (body["total"], body["limit"], body["offset"]) == (3, 2, 1)
+    # Counted over all 3 matches, not only this page.
+    assert body["status_counts"] == {"open": 3, "acknowledged": 0, "resolved": 0}
+    assert api("finops", "GET", "/anomalies", params={"limit": 501}).status_code == 422
+    assert api("finops", "GET", "/anomalies", params={"q": "x" * 101}).status_code == 422
 
 
 def test_team_roles_only_see_their_team(api):
@@ -152,7 +176,7 @@ def test_status_workflow_and_permissions(api):
 # team_lead acknowledged anom-payments1, finops resolved anom-checkout1; the refused calls wrote nothing.
 
 def test_every_status_change_is_audited(api):
-    entries = api("admin", "GET", "/audit").json()
+    entries = api("admin", "GET", "/audit").json()["items"]
     assert [(e["entity_id"], e["user_role"]) for e in entries] == [("anom-checkout1", "finops"),
                                                                    ("anom-payments1", "team_lead")]
     lead = entries[1]
@@ -177,10 +201,12 @@ def test_detail_shows_the_history(api):
         ({"action": "recommendation.approved"}, []),
         ({"start": "2000-01-01", "end": "2000-12-31"}, []),
         ({"limit": 1}, ["anom-payments1"]),
+        ({"limit": 1, "offset": 2}, ["anom-payments1"]),     # newest first: payments, checkout, payments
     ],
 )
 def test_audit_filters(api, params, expected):
-    assert [e["entity_id"] for e in api("finops", "GET", "/audit", params=params).json()] == expected
+    page = api("finops", "GET", "/audit", params=params).json()
+    assert [e["entity_id"] for e in page["items"]] == expected
 
 
 def test_audit_list_is_for_admin_and_finops_only(api):

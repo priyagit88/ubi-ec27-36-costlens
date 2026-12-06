@@ -9,6 +9,9 @@ from app.schemas.costs import (
     BreakdownItem,
     CostBreakdown,
     CostFilters,
+    CostListFilters,
+    CostPage,
+    CostRow,
     CostSummary,
     FilterOptions,
     GroupBy,
@@ -17,6 +20,7 @@ from app.schemas.costs import (
     UntaggedService,
 )
 from app.services.errors import InvalidRequestError
+from app.services.listing import paginate, text_search
 
 COLUMNS = {
     "day": DailyTeamCost.usage_date,
@@ -30,7 +34,7 @@ UNTAGGED = "untagged"
 TOP_UNTAGGED_SERVICES = 8
 
 
-def _where(f: CostFilters) -> list:
+def _where(f: CostFilters | CostListFilters) -> list:
     conditions = []
     if f.start:
         conditions.append(DailyTeamCost.usage_date >= f.start)
@@ -45,6 +49,40 @@ def _where(f: CostFilters) -> list:
 
 def _cost_column(f: CostFilters):
     return DailyTeamCost.billed_cost if f.measure == "billed" else DailyTeamCost.effective_cost
+
+
+SEARCH_COLUMNS = (DailyTeamCost.service_name, DailyTeamCost.service_category, DailyTeamCost.team,
+                  DailyTeamCost.environment)
+# id last, so rows with the same date/cost always come in the same order and pages never overlap.
+SORTS = {
+    "date_desc": (DailyTeamCost.usage_date.desc(), DailyTeamCost.billed_cost.desc(), DailyTeamCost.id),
+    "date_asc": (DailyTeamCost.usage_date, DailyTeamCost.billed_cost.desc(), DailyTeamCost.id),
+    "cost_desc": (DailyTeamCost.billed_cost.desc(), DailyTeamCost.id),
+    "cost_asc": (DailyTeamCost.billed_cost, DailyTeamCost.id),
+}
+
+
+def list_costs(db: Session, f: CostListFilters) -> CostPage:
+    """The Gold daily rows matching the filters + search, one page at a time, with totals over all of them."""
+    conditions = _where(f)
+    if f.service:
+        conditions.append(DailyTeamCost.service_name == f.service)
+    conditions += text_search(f.q, SEARCH_COLUMNS)
+    fields = ("usage_date", "provider", "team", "environment", "service_name", "service_category")
+    query = (select(*(getattr(DailyTeamCost, c) for c in fields),
+                    DailyTeamCost.billed_cost, DailyTeamCost.effective_cost)
+             .where(*conditions).order_by(*SORTS[f.sort]))
+    rows, total = paginate(db, query, f)
+    billed, effective = db.execute(
+        select(func.coalesce(func.sum(DailyTeamCost.billed_cost), 0),
+               func.coalesce(func.sum(DailyTeamCost.effective_cost), 0)).where(*conditions)
+    ).one()
+    return CostPage(
+        items=[CostRow(**dict(zip(fields, r[:6], strict=True)), billed_cost=round(float(r[6]), 2),
+                       effective_cost=round(float(r[7]), 2)) for r in rows],
+        total=total, limit=f.limit, offset=f.offset,
+        billed_total=round(float(billed), 2), effective_total=round(float(effective), 2),
+    )
 
 
 def summary(db: Session, f: CostFilters) -> CostSummary:
@@ -110,6 +148,7 @@ def filter_options(db: Session, team: str | None) -> FilterOptions:
         teams=values(DailyTeamCost.team),
         environments=values(DailyTeamCost.environment),
         service_categories=values(DailyTeamCost.service_category),
+        services=values(DailyTeamCost.service_name),
     )
 
 

@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.models import AuditLog, User
 from app.schemas.audit import AuditEntry, AuditFilters
+from app.schemas.common import Page
+from app.services.listing import paginate
 
 # Action names, kept here so the strings are spelled the same everywhere.
 ANOMALY_STATUS_CHANGED = "anomaly.status_changed"
@@ -42,8 +44,8 @@ def history(db: Session, entity_type: str, entity_id: str) -> list[AuditEntry]:
     return [_out(*row) for row in rows]
 
 
-def list_entries(db: Session, filters: AuditFilters) -> list[AuditEntry]:
-    """The whole trail, newest first (admin/finops only: the router checks the role)."""
+def list_entries(db: Session, filters: AuditFilters) -> Page[AuditEntry]:
+    """The whole trail, newest first, one page at a time (admin/finops only: the router checks the role)."""
     conditions = []
     for name in ("action", "entity_type", "entity_id", "user_id"):
         value = getattr(filters, name)
@@ -53,5 +55,6 @@ def list_entries(db: Session, filters: AuditFilters) -> list[AuditEntry]:
         conditions.append(AuditLog.created_at >= filters.start)
     if filters.end:
         conditions.append(AuditLog.created_at < filters.end + timedelta(days=1))
-    rows = db.execute(_query().where(*conditions).limit(filters.limit))
-    return [_out(*row) for row in rows]
+    rows, total = paginate(db, _query().where(*conditions), filters)
+    return Page[AuditEntry](items=[_out(*row) for row in rows], total=total, limit=filters.limit,
+                            offset=filters.offset)

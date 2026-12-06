@@ -1,6 +1,8 @@
 from datetime import date, datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
+
+from app.schemas.common import PageParams
 
 
 class AuditEntry(BaseModel):
@@ -17,11 +19,10 @@ class AuditEntry(BaseModel):
     note: str | None
 
 
-class AuditFilters(BaseModel):
+class AuditFilters(PageParams):      # + limit, offset
     action: str | None = None
     entity_type: str | None = None
     entity_id: str | None = None
     user_id: int | None = None
     start: date | None = None       # inclusive, by the day the entry was written (UTC)
     end: date | None = None         # inclusive
-    limit: int = Field(default=100, ge=1, le=500)

@@ -1,4 +1,4 @@
-"""Cost API for the dashboard (decisions.md D-039); logic in app.services.costs.
+"""Cost API for the dashboard (decisions.md D-039) and the cost list (D-047); logic in app.services.costs.
 
 summary, breakdown and filters take the same filters. Team visibility is enforced here, not in the browser:
 admin and finops see every team (including "untagged"); team_lead and viewer only ever get their own team.
@@ -12,7 +12,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.auth import ALL_TEAMS_ROLES, CurrentUser, require_roles, visible_team
 from app.db import DbSession
 from app.models import User
-from app.schemas.costs import CostBreakdown, CostFilters, CostSummary, FilterOptions, GroupBy, UntaggedReport
+from app.schemas.costs import (
+    CostBreakdown,
+    CostFilters,
+    CostListFilters,
+    CostPage,
+    CostSummary,
+    FilterOptions,
+    GroupBy,
+    UntaggedReport,
+)
 from app.services import costs as cost_service
 
 router = APIRouter(prefix="/costs", tags=["costs"])
@@ -30,6 +39,15 @@ def cost_filters(
 
 Filters = Annotated[CostFilters, Depends(cost_filters)]
 AllTeamsUser = Annotated[User, Depends(require_roles(*ALL_TEAMS_ROLES))]
+
+
+@router.get("", response_model=CostPage)
+def list_costs(user: CurrentUser, db: DbSession, filters: Annotated[CostListFilters, Query()]) -> CostPage:
+    """Daily cost rows (day x provider x team x environment x service), e.g. `/costs?team=payments&service=
+    Amazon EC2`. Filters, `q` text search (service, category, team, environment), `sort`, `limit`/`offset`."""
+    if filters.start and filters.end and filters.start > filters.end:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="start must be on or before end")
+    return cost_service.list_costs(db, filters.model_copy(update={"team": visible_team(user, filters.team)}))
 
 
 @router.get("/summary", response_model=CostSummary)

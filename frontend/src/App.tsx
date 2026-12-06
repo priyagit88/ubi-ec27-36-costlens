@@ -4,6 +4,7 @@ import { RequireAuth } from './auth/RequireAuth'
 import { AccountPage } from './pages/AccountPage'
 import { AnomaliesPage } from './pages/AnomaliesPage'
 import { BudgetsPage } from './pages/BudgetsPage'
+import { CostsPage } from './pages/CostsPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { DataHealthPage } from './pages/DataHealthPage'
 import { LoginPage } from './pages/LoginPage'
@@ -16,6 +17,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/" element={protect(<DashboardPage />)} />
+      <Route path="/costs" element={protect(<CostsPage />)} />
       <Route path="/anomalies" element={protect(<AnomaliesPage />)} />
       <Route path="/budgets" element={protect(<BudgetsPage />)} />
       <Route path="/data-health" element={protect(<DataHealthPage />)} />

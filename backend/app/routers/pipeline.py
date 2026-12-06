@@ -11,6 +11,7 @@ from fastapi import APIRouter, Query
 
 from app.auth import CurrentUser
 from app.db import DbSession
+from app.schemas.common import Page, PageParams
 from app.schemas.pipeline import DataHealth, DqCheck, Run
 from app.services import pipeline as pipeline_service
 
@@ -23,12 +24,10 @@ def data_health(user: CurrentUser, db: DbSession) -> DataHealth:
     return pipeline_service.data_health(db)
 
 
-@router.get("/runs", response_model=list[Run])
-def pipeline_runs(
-    user: CurrentUser, db: DbSession, limit: Annotated[int, Query(ge=1, le=100)] = 20
-) -> list[Run]:
-    """Run history, newest first, with each run's stages."""
-    return pipeline_service.pipeline_runs(db, limit)
+@router.get("/runs", response_model=Page[Run])
+def pipeline_runs(user: CurrentUser, db: DbSession, page: Annotated[PageParams, Query()]) -> Page[Run]:
+    """Run history, newest first, with each run's stages; paged with `limit`/`offset`."""
+    return pipeline_service.pipeline_runs(db, page)
 
 
 @router.get("/dq", response_model=list[DqCheck])

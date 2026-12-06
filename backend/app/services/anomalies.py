@@ -10,13 +10,23 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import ALL_TEAMS_ROLES, visible_team
-from app.models import CostAnomaly, DailyTeamCost, User
-from app.schemas.anomalies import AnomalyDetail, AnomalyFilters, AnomalyOut, SeriesPoint, StatusUpdate
+from app.models import ANOMALY_STATUSES, CostAnomaly, DailyTeamCost, User
+from app.schemas.anomalies import (
+    AnomalyDetail,
+    AnomalyFilters,
+    AnomalyOut,
+    AnomalyPage,
+    SeriesPoint,
+    StatusUpdate,
+)
 from app.services import audit
 from app.services.errors import NotFoundError, PermissionDeniedError
+from app.services.listing import paginate, text_search
 
 SERIES_WINDOW_DAYS = 14
 EDIT_ROLES = (*ALL_TEAMS_ROLES, "team_lead")
+SEARCH_COLUMNS = (CostAnomaly.service_name, CostAnomaly.service_category, CostAnomaly.team,
+                  CostAnomaly.environment, CostAnomaly.anomaly_id)
 
 
 def _query():
@@ -44,8 +54,8 @@ def _get_visible(db: Session, user: User, anomaly_id: str) -> tuple[CostAnomaly,
     return row[0], row[1]
 
 
-def list_anomalies(db: Session, user: User, filters: AnomalyFilters) -> list[AnomalyOut]:
-    """Newest first; on the same day the largest z-score first."""
+def list_anomalies(db: Session, user: User, filters: AnomalyFilters) -> AnomalyPage:
+    """Newest first; on the same day the largest z-score first. One page + counts per status."""
     team = visible_team(user, filters.team)
     conditions = []
     if filters.start:
@@ -58,10 +68,18 @@ def list_anomalies(db: Session, user: User, filters: AnomalyFilters) -> list[Ano
         value = getattr(filters, name)
         if value:
             conditions.append(getattr(CostAnomaly, name) == value)
-    rows = db.execute(
-        _query().where(*conditions).order_by(CostAnomaly.usage_date.desc(), CostAnomaly.z_score.desc())
+    conditions += text_search(filters.q, SEARCH_COLUMNS)
+    query = _query().where(*conditions).order_by(
+        CostAnomaly.usage_date.desc(), CostAnomaly.z_score.desc(), CostAnomaly.anomaly_id
     )
-    return [_out(a, name) for a, name in rows]
+    rows, total = paginate(db, query, filters)
+    counts = dict(db.execute(
+        select(CostAnomaly.status, func.count()).where(*conditions).group_by(CostAnomaly.status)
+    ).all())
+    return AnomalyPage(
+        items=[_out(a, name) for a, name in rows], total=total, limit=filters.limit, offset=filters.offset,
+        status_counts={s: counts.get(s, 0) for s in ANOMALY_STATUSES},
+    )
 
 
 def get_anomaly(db: Session, user: User, anomaly_id: str) -> AnomalyDetail:

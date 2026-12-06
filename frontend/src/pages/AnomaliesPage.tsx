@@ -4,46 +4,28 @@ import {
   ApiError,
   fetchAnomalies,
   fetchFilterOptions,
-  type Anomaly,
   type AnomalyFilters,
+  type AnomalyPage,
   type FilterOptions,
 } from '../api'
 import { useAuth } from '../auth/AuthContext'
 import { AppHeader } from '../components/AppHeader'
 import { AnomalyDetailPanel } from '../components/anomalies/AnomalyDetailPanel'
 import { SeverityBadge, StatusBadge } from '../components/anomalies/Badges'
+import { FIELD, FilterSelect, Pager, SearchBox } from '../components/lists/ListControls'
 import { moneyCents, providerName, shortDate, teamName } from '../format'
 
-const FILTER_KEYS = ['start', 'end', 'provider', 'team', 'severity', 'status'] as const
-const FIELD = 'rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800'
-
-function FilterSelect({ label, value, options, format, onChange }: {
-  label: string
-  value: string | undefined
-  options: string[]
-  format?: (v: string) => string
-  onChange: (v: string) => void
-}) {
-  return (
-    <label className="flex flex-col gap-1 text-xs font-medium text-slate-500">
-      {label}
-      <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} className={FIELD}>
-        <option value="">All</option>
-        {options.map((o) => <option key={o} value={o}>{format ? format(o) : o}</option>)}
-      </select>
-    </label>
-  )
-}
+const FILTER_KEYS = ['start', 'end', 'provider', 'team', 'severity', 'status', 'q', 'offset'] as const
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 // Anomalies (Step B.7 + F.5): every flagged cost spike, filterable, with a detail panel and review status.
-// URL example: /anomalies?severity=critical&status=open&id=anom-1a2b3c4d5e6f
+// URL example: /anomalies?severity=critical&status=open&q=ec2&offset=50&id=anom-1a2b3c4d5e6f
 export function AnomaliesPage() {
   const { user, logout } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const [options, setOptions] = useState<FilterOptions | null>(null)
-  const [list, setList] = useState<{ key: string; items: Anomaly[] } | null>(null)
+  const [list, setList] = useState<{ key: string; page: AnomalyPage } | null>(null)
   const [error, setError] = useState<{ key: string; message: string } | null>(null)
   const [version, setVersion] = useState(0) // bumped after a status change, to reload the list
 
@@ -68,7 +50,7 @@ export function AnomaliesPage() {
   useEffect(() => {
     let current = true
     fetchAnomalies(filters)
-      .then((items) => current && setList({ key: requestKey, items }))
+      .then((page) => current && setList({ key: requestKey, page }))
       .catch((err) => {
         if (!current) return
         if (err instanceof ApiError && err.status === 401) logout()
@@ -84,6 +66,8 @@ export function AnomaliesPage() {
     const next = new URLSearchParams(searchParams)
     if (value) next.set(key, value)
     else next.delete(key)
+    // A new filter or search starts again at the first page; opening a row or paging does not.
+    if (key !== 'offset' && key !== 'id') next.delete('offset')
     setSearchParams(next)
   }
 
@@ -91,9 +75,9 @@ export function AnomaliesPage() {
   const canEdit = (team: string) =>
     seesAllTeams || (user?.role === 'team_lead' && user.team_id === team)
 
-  const items = list?.items ?? []
-  const counts = { open: 0, acknowledged: 0, resolved: 0 }
-  for (const a of items) counts[a.status] += 1
+  const page = list?.page
+  const items = page?.items ?? []
+  const counts = page?.status_counts ?? { open: 0, acknowledged: 0, resolved: 0 }
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -108,6 +92,8 @@ export function AnomaliesPage() {
         </div>
 
         <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <SearchBox label="Search" placeholder="Service, team, environment or ID" value={filters.q ?? ''}
+            onSearch={(q) => setParam('q', q)} />
           <label className="flex flex-col gap-1 text-xs font-medium text-slate-500">
             From
             <input type="date" className={FIELD} value={filters.start ?? ''} onChange={(e) => setParam('start', e.target.value)} />
@@ -143,7 +129,7 @@ export function AnomaliesPage() {
             <p className="border-b border-slate-100 px-5 py-3 text-sm text-slate-600" aria-live="polite">
               {!list && loading ? 'Loading…' : (
                 <>
-                  <span className="font-semibold text-slate-900">{items.length}</span> anomalies ·{' '}
+                  <span className="font-semibold text-slate-900">{page?.total ?? 0}</span> anomalies ·{' '}
                   {counts.open} open · {counts.acknowledged} acknowledged · {counts.resolved} resolved
                 </>
               )}
@@ -188,6 +174,10 @@ export function AnomaliesPage() {
                   </tbody>
                 </table>
               </div>
+            )}
+            {page && (
+              <Pager total={page.total} limit={page.limit} offset={page.offset}
+                onOffset={(offset) => setParam('offset', offset ? String(offset) : null)} />
             )}
           </section>
 

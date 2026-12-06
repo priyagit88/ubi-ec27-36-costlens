@@ -6,17 +6,18 @@ from fastapi import APIRouter, Query
 
 from app.auth import CurrentUser
 from app.db import DbSession
-from app.schemas.anomalies import AnomalyDetail, AnomalyFilters, AnomalyOut, StatusUpdate
+from app.schemas.anomalies import AnomalyDetail, AnomalyFilters, AnomalyOut, AnomalyPage, StatusUpdate
 from app.services import anomalies as anomaly_service
 
 router = APIRouter(prefix="/anomalies", tags=["anomalies"])
 
 
-@router.get("", response_model=list[AnomalyOut])
+@router.get("", response_model=AnomalyPage)
 def list_anomalies(
     user: CurrentUser, db: DbSession, filters: Annotated[AnomalyFilters, Query()]
-) -> list[AnomalyOut]:
-    """Newest first; on the same day the largest z-score first."""
+) -> AnomalyPage:
+    """Newest first; on the same day the largest z-score first. `q` searches service, team, environment
+    and id; `limit`/`offset` page through the results."""
     return anomaly_service.list_anomalies(db, user, filters)
 
 

@@ -4,7 +4,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import DailyTeamCost, DqResult, PipelineRun
+from app.schemas.common import Page, PageParams
 from app.schemas.pipeline import DataHealth, DetectorQuality, DqCheck, DqCounts, Run, Stage
+from app.services.listing import paginate
 
 # Order the checks so the ones that matter most come first.
 STATUS_ORDER = {"fail": 0, "warn": 1, "pass": 2}
@@ -57,10 +59,11 @@ def data_health(db: Session) -> DataHealth:
     )
 
 
-def pipeline_runs(db: Session, limit: int) -> list[Run]:
+def pipeline_runs(db: Session, page: PageParams) -> Page[Run]:
     """Run history, newest first, with each run's stages."""
-    rows = db.scalars(select(PipelineRun).order_by(PipelineRun.started_at.desc()).limit(limit))
-    return [_run(r) for r in rows]
+    query = select(PipelineRun).order_by(PipelineRun.started_at.desc(), PipelineRun.run_id)
+    rows, total = paginate(db, query, page)
+    return Page[Run](items=[_run(r) for (r,) in rows], total=total, limit=page.limit, offset=page.offset)
 
 
 def dq_checks(db: Session) -> list[DqCheck]:

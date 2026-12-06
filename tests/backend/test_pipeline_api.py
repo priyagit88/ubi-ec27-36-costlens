@@ -125,7 +125,7 @@ def test_detector_quality_comes_from_the_newest_evaluated_run(api):
 
 
 def test_runs_newest_first_with_stages(api):
-    runs = api("finops", "/pipeline/runs").json()
+    runs = api("finops", "/pipeline/runs").json()["items"]
     assert [r["run_id"] for r in runs] == ["run-newest", "run-with-eval", "run-old-failed"]
     failed = runs[2]
     assert failed["status"] == "failed"
@@ -136,9 +136,13 @@ def test_runs_newest_first_with_stages(api):
     assert runs[1]["stages"][0]["summary"] == {"billed_cost": 100.0}
 
 
-def test_runs_limit(api):
-    assert len(api("finops", "/pipeline/runs?limit=1").json()) == 1
-    assert api("finops", "/pipeline/runs?limit=0").status_code == 422
+def test_runs_are_paged(api):
+    page = api("finops", "/pipeline/runs?limit=1&offset=1").json()
+    assert [r["run_id"] for r in page["items"]] == ["run-with-eval"]
+    assert (page["total"], page["limit"], page["offset"]) == (3, 1, 1)
+    assert api("finops", "/pipeline/runs?offset=5").json()["items"] == []
+    for bad in ("limit=0", "limit=501", "offset=-1"):
+        assert api("finops", f"/pipeline/runs?{bad}").status_code == 422
 
 
 def test_dq_failures_first(api):

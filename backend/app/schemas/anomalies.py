@@ -4,12 +4,13 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.schemas.audit import AuditEntry
+from app.schemas.common import Page, SearchParams
 
 Severity = Literal["medium", "high", "critical"]
 AnomalyStatus = Literal["open", "acknowledged", "resolved"]
 
 
-class AnomalyFilters(BaseModel):
+class AnomalyFilters(SearchParams):      # + q (service, team, environment, id), limit, offset
     start: date | None = None
     end: date | None = None
     provider: str | None = None
@@ -36,6 +37,10 @@ class AnomalyOut(BaseModel):
     note: str | None
     status_updated_by: str | None     # the user's name
     status_updated_at: datetime | None
+
+
+class AnomalyPage(Page[AnomalyOut]):
+    status_counts: dict[AnomalyStatus, int]   # over every matching anomaly, not just this page
 
 
 class SeriesPoint(BaseModel):

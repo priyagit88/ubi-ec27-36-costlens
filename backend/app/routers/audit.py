@@ -8,6 +8,7 @@ from app.auth import ALL_TEAMS_ROLES, require_roles
 from app.db import DbSession
 from app.models import User
 from app.schemas.audit import AuditEntry, AuditFilters
+from app.schemas.common import Page
 from app.services import audit as audit_service
 
 router = APIRouter(prefix="/audit", tags=["audit"])
@@ -15,7 +16,7 @@ router = APIRouter(prefix="/audit", tags=["audit"])
 AllTeamsUser = Annotated[User, Depends(require_roles(*ALL_TEAMS_ROLES))]
 
 
-@router.get("", response_model=list[AuditEntry])
-def list_audit(_: AllTeamsUser, db: DbSession, filters: Annotated[AuditFilters, Query()]) -> list[AuditEntry]:
-    """Who changed what and when, newest first. Admin and finops only."""
+@router.get("", response_model=Page[AuditEntry])
+def list_audit(_: AllTeamsUser, db: DbSession, filters: Annotated[AuditFilters, Query()]) -> Page[AuditEntry]:
+    """Who changed what and when, newest first, paged with `limit`/`offset`. Admin and finops only."""
     return audit_service.list_entries(db, filters)

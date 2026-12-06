@@ -3,8 +3,11 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from app.schemas.common import Page, SearchParams
+
 GroupBy = Literal["day", "provider", "team", "environment", "service_category", "service_name"]
 Measure = Literal["billed", "effective"]
+CostSort = Literal["date_desc", "date_asc", "cost_desc", "cost_asc"]
 
 
 class CostFilters(BaseModel):
@@ -15,6 +18,35 @@ class CostFilters(BaseModel):
     environment: str | None = None
     service_category: str | None = None
     measure: Measure = "billed"
+
+
+class CostListFilters(SearchParams):
+    """GET /costs?team=&service= (§6.2): the Gold daily rows, filtered, searched, sorted, paged."""
+
+    start: date | None = None
+    end: date | None = None
+    provider: str | None = None
+    team: str | None = None
+    environment: str | None = None
+    service_category: str | None = None
+    service: str | None = None          # exact service name, e.g. "Amazon EC2"
+    sort: CostSort = "date_desc"
+
+
+class CostRow(BaseModel):
+    usage_date: date
+    provider: str
+    team: str
+    environment: str
+    service_name: str
+    service_category: str
+    billed_cost: float
+    effective_cost: float
+
+
+class CostPage(Page[CostRow]):
+    billed_total: float                 # sums over every matching row, not just this page
+    effective_total: float
 
 
 class CostSummary(BaseModel):
@@ -51,6 +83,7 @@ class FilterOptions(BaseModel):
     teams: list[str]
     environments: list[str]
     service_categories: list[str]
+    services: list[str]
 
 
 class UntaggedMonth(BaseModel):
