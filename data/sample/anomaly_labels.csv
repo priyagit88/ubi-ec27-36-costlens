@@ -1,0 +1,21 @@
+anomaly_id,provider,resource_id,team,environment,service_name,service_category,start_date,end_date,multiplier
+aws-anom-01,aws,arn:aws:storage:synthetic:000000000001:web-frontend-staging-storage-01,web-frontend,staging,Amazon Simple Storage Service,storage,2026-11-21,2026-11-23,3.96
+aws-anom-02,aws,arn:aws:compute:synthetic:000000000001:search-prod-compute-03,search,prod,Amazon Elastic Compute Cloud,compute,2026-10-14,2026-10-16,4.35
+aws-anom-03,aws,arn:aws:cache:synthetic:000000000001:payments-dev-cache-01,payments,dev,Amazon ElastiCache,cache,2026-10-25,2026-10-26,5.51
+aws-anom-04,aws,arn:aws:containers:synthetic:000000000001:web-frontend-prod-containers-03,web-frontend,prod,Amazon Elastic Kubernetes Service,containers,2026-10-06,2026-10-06,3.74
+aws-anom-05,aws,arn:aws:database:synthetic:000000000001:web-frontend-staging-database-03,web-frontend,staging,Amazon Relational Database Service,database,2026-11-21,2026-11-22,4.69
+aws-anom-06,aws,arn:aws:compute:synthetic:000000000001:search-dev-compute-02,search,dev,Amazon Elastic Compute Cloud,compute,2026-11-15,2026-11-16,4.47
+aws-anom-07,aws,arn:aws:serverless:synthetic:000000000001:ml-platform-staging-serverless-02,ml-platform,staging,AWS Lambda,serverless,2026-11-17,2026-11-18,5.64
+aws-anom-08,aws,arn:aws:serverless:synthetic:000000000001:ml-platform-dev-serverless-01,ml-platform,dev,AWS Lambda,serverless,2026-11-04,2026-11-05,4.8
+aws-anom-09,aws,arn:aws:cache:synthetic:000000000001:checkout-staging-cache-01,checkout,staging,Amazon ElastiCache,cache,2026-11-01,2026-11-03,4.61
+aws-anom-10,aws,arn:aws:nosql:synthetic:000000000001:web-frontend-prod-nosql-04,web-frontend,prod,Amazon DynamoDB,nosql,2026-09-16,2026-09-17,4.9
+azure-anom-01,azure,/subscriptions/00000000-0000-0000-0000-000000000002/resourceGroups/rg-search-staging/providers/Synthetic.Database/search-staging-database-01,search,staging,SQL Database,database,2026-11-24,2026-11-25,4.33
+azure-anom-02,azure,/subscriptions/00000000-0000-0000-0000-000000000002/resourceGroups/rg-data-platform-staging/providers/Synthetic.Database/data-platform-staging-database-03,data-platform,staging,SQL Database,database,2026-10-22,2026-10-22,3.46
+azure-anom-03,azure,/subscriptions/00000000-0000-0000-0000-000000000002/resourceGroups/rg-web-frontend-staging/providers/Synthetic.Database/web-frontend-staging-database-02,web-frontend,staging,SQL Database,database,2026-10-31,2026-10-31,3.14
+azure-anom-04,azure,/subscriptions/00000000-0000-0000-0000-000000000002/resourceGroups/rg-web-frontend-dev/providers/Synthetic.Compute/web-frontend-dev-compute-01,web-frontend,dev,Virtual Machines,compute,2026-11-22,2026-11-23,3.56
+azure-anom-05,azure,/subscriptions/00000000-0000-0000-0000-000000000002/resourceGroups/rg-web-frontend-prod/providers/Synthetic.Storage/web-frontend-prod-storage-05,web-frontend,prod,Storage,storage,2026-09-20,2026-09-21,3.76
+azure-anom-06,azure,/subscriptions/00000000-0000-0000-0000-000000000002/resourceGroups/rg-data-platform-prod/providers/Synthetic.Containers/data-platform-prod-containers-04,data-platform,prod,Azure Kubernetes Service,containers,2026-10-15,2026-10-16,4.44
+azure-anom-07,azure,/subscriptions/00000000-0000-0000-0000-000000000002/resourceGroups/rg-search-staging/providers/Synthetic.Cdn/search-staging-cdn-01,search,staging,Content Delivery Network,cdn,2026-11-13,2026-11-15,3.12
+azure-anom-08,azure,/subscriptions/00000000-0000-0000-0000-000000000002/resourceGroups/rg-web-frontend-staging/providers/Synthetic.Serverless/web-frontend-staging-serverless-01,web-frontend,staging,Functions,serverless,2026-10-08,2026-10-09,5.37
+azure-anom-09,azure,/subscriptions/00000000-0000-0000-0000-000000000002/resourceGroups/rg-search-dev/providers/Synthetic.Storage/search-dev-storage-01,search,dev,Storage,storage,2026-10-10,2026-10-12,5.72
+azure-anom-10,azure,/subscriptions/00000000-0000-0000-0000-000000000002/resourceGroups/rg-checkout-prod/providers/Synthetic.Containers/checkout-prod-containers-05,checkout,prod,Azure Kubernetes Service,containers,2026-11-03,2026-11-04,4.14

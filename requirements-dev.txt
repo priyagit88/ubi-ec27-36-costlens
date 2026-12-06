@@ -1,0 +1,7 @@
+# Backend + pipeline packages + developer tools (tests, coverage, lint). Exact versions, see decisions.md D-012.
+-r backend/requirements.txt
+-r pipelines/requirements.txt
+pytest==9.2.0
+pytest-cov==7.1.0
+httpx==0.29.0
+ruff==0.17.6

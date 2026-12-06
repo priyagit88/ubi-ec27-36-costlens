@@ -1,0 +1,20 @@
+"""Database engine and session factory (SQLAlchemy 2.0)."""
+
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import sessionmaker
+
+from app.core.config import get_settings
+
+# pool_pre_ping re-checks a pooled connection before use, so a DB restart doesn't break the API.
+engine = create_engine(get_settings().database_url, pool_pre_ping=True)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+def database_is_up() -> bool:
+    """Return True if a trivial query succeeds. Used by /health."""
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return True
+    except Exception:
+        return False

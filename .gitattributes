@@ -1,0 +1,16 @@
+# Keep line endings consistent on every OS (see decisions.md D-018).
+# Text files are stored and checked out with LF, so shell scripts work inside Linux containers.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+
+# Binary files: never touch line endings
+*.png binary
+*.jpg binary
+*.ico binary
+*.parquet binary
+*.docx binary
+*.pptx binary
+*.pdf binary
