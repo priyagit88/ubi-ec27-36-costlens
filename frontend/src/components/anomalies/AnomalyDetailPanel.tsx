@@ -4,6 +4,7 @@ import {
 } from '../../api'
 import { dateTime, moneyCents, providerName, ROLE_LABELS, shortDate, teamName } from '../../format'
 import { AnomalySeriesChart } from '../charts/AnomalySeriesChart'
+import { ErrorBox, Loading } from '../PageStates'
 import { SeverityBadge, StatusBadge } from './Badges'
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -62,6 +63,7 @@ export function AnomalyDetailPanel({
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0) // bumped by "Retry" to load the detail again
 
   useEffect(() => {
     let current = true
@@ -77,7 +79,7 @@ export function AnomalyDetailPanel({
     return () => {
       current = false
     }
-  }, [anomalyId])
+  }, [anomalyId, attempt])
 
   async function handleSave(event: FormEvent) {
     event.preventDefault()
@@ -105,8 +107,13 @@ export function AnomalyDetailPanel({
         <button type="button" onClick={onClose} className="text-sm text-slate-500 hover:text-slate-800">Close ✕</button>
       </div>
 
-      {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-      {!shown && !error && <p className="mt-6 text-sm text-slate-500">Loading…</p>}
+      {error && (
+        <div className="mt-4">
+          <ErrorBox title="Couldn't load this anomaly" message={error}
+            onRetry={() => { setLoadError(null); setAttempt((a) => a + 1) }} />
+        </div>
+      )}
+      {!shown && !error && <Loading />}
 
       {shown && (
         <div className="mt-3 space-y-5">

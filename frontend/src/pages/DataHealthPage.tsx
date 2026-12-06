@@ -12,6 +12,7 @@ import { useAuth } from '../auth/AuthContext'
 import { AppHeader } from '../components/AppHeader'
 import { DqStatusBadge, RunStatusBadge } from '../components/health/HealthBadges'
 import { StageList } from '../components/health/StageList'
+import { EmptyState, ErrorBox, Loading } from '../components/PageStates'
 import { dateTime, percent, providerName, shortDate } from '../format'
 
 type PageData = { health: DataHealth; runs: PipelineRun[]; checks: DqCheck[] }
@@ -39,6 +40,7 @@ export function DataHealthPage() {
   const [data, setData] = useState<PageData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [openRun, setOpenRun] = useState<string | null>(null) // null = the newest run is open
+  const [attempt, setAttempt] = useState(0) // bumped by "Retry" to load everything again
 
   useEffect(() => {
     let current = true
@@ -52,7 +54,7 @@ export function DataHealthPage() {
     return () => {
       current = false
     }
-  }, [logout])
+  }, [logout, attempt])
 
   const h = data?.health
   const shownRun = openRun ?? data?.runs[0]?.run_id ?? null
@@ -70,11 +72,9 @@ export function DataHealthPage() {
         </div>
 
         {error && (
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-            Couldn't load data health: {error}
-          </div>
+          <ErrorBox title="Couldn't load data health" message={error} onRetry={() => { setError(null); setAttempt((a) => a + 1) }} />
         )}
-        {!data && !error && <p className="py-20 text-center text-slate-500">Loading…</p>}
+        {!data && !error && <Loading label="Loading data health…" />}
 
         {h && data && (
           <>
@@ -114,7 +114,7 @@ export function DataHealthPage() {
                 </p>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full min-w-[44rem] text-sm">
                   <thead className="text-left text-xs text-slate-500">
                     <tr>
                       <th className="px-5 py-2 font-medium">Check</th>
@@ -141,7 +141,7 @@ export function DataHealthPage() {
                   </tbody>
                 </table>
                 {data.checks.length === 0 && (
-                  <p className="px-5 py-10 text-center text-sm text-slate-500">No checks have run yet.</p>
+                  <EmptyState message="No checks have run yet." hint="Run the pipeline to check the data." />
                 )}
               </div>
             </section>
@@ -176,7 +176,8 @@ export function DataHealthPage() {
                 })}
               </ul>
               {data.runs.length === 0 && (
-                <p className="px-5 py-10 text-center text-sm text-slate-500">No pipeline runs yet.</p>
+                <EmptyState message="No pipeline runs yet."
+                  hint="Start one with: docker compose run --rm pipeline" />
               )}
             </section>
           </>

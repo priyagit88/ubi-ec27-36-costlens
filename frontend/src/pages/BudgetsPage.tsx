@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext'
 import { AppHeader } from '../components/AppHeader'
 import { BudgetStatusBadge, MeterLegend, MeterList, type MeterRow } from '../components/budgets/BudgetMeters'
 import { ChartCard, DataTable } from '../components/charts/ChartCard'
+import { EmptyState, ErrorBox, Loading } from '../components/PageStates'
 import { RankedBars } from '../components/charts/RankedBars'
 import { money, monthName, percent, shortDate, teamName } from '../format'
 
@@ -18,9 +19,11 @@ export function BudgetsPage() {
   const [data, setData] = useState<{ key: string; overview: BudgetOverview } | null>(null)
   const [error, setError] = useState<{ key: string; message: string } | null>(null)
   const [untagged, setUntagged] = useState<UntaggedReport | null>(null)
+  const [attempt, setAttempt] = useState(0) // bumped by "Retry" to send the same requests again
 
   const seesAllTeams = user?.role === 'admin' || user?.role === 'finops'
-  const requestKey = searchParams.get('month') ?? ''
+  const month = searchParams.get('month') ?? ''
+  const requestKey = `${month}|${attempt}`
   const loading = data?.key !== requestKey && error?.key !== requestKey
 
   function handleError(key: string, err: unknown) {
@@ -30,20 +33,20 @@ export function BudgetsPage() {
 
   useEffect(() => {
     let current = true
-    fetchBudgetOverview(requestKey || undefined)
+    fetchBudgetOverview(month || undefined)
       .then((overview) => current && setData({ key: requestKey, overview }))
       .catch((err) => current && handleError(requestKey, err))
     return () => {
       current = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- requestKey is the only input
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- requestKey captures month + attempt
   }, [requestKey])
 
   useEffect(() => {
     // Untagged cost belongs to no team: only admin and finops may see it (the API enforces this too).
-    if (seesAllTeams) fetchUntagged().then(setUntagged).catch((err) => handleError('untagged', err))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per role
-  }, [seesAllTeams])
+    if (seesAllTeams && !untagged) fetchUntagged().then(setUntagged).catch((err) => handleError('untagged', err))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per role (again after Retry)
+  }, [seesAllTeams, attempt])
 
   const o = data?.overview
   const teamRows: MeterRow[] = (o?.teams ?? []).map((t) => ({ key: t.team, label: teamName(t.team), ...t }))
@@ -79,14 +82,19 @@ export function BudgetsPage() {
         )}
 
         {error && (error.key === requestKey || error.key === 'untagged') && (
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-            Couldn't load budgets: {error.message}
-          </div>
+          <ErrorBox title="Couldn't load budgets" message={error.message} onRetry={() => setAttempt((a) => a + 1)} />
         )}
 
-        {!o && loading && <p className="py-20 text-center text-slate-500">Loading budgets…</p>}
+        {!o && loading && <Loading label="Loading budgets…" />}
 
-        {o && (
+        {o && o.teams.length === 0 && (
+          <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+            <EmptyState message={`No budgets set for ${monthName(o.month)}.`}
+              hint="Pick another month above." />
+          </section>
+        )}
+
+        {o && o.teams.length > 0 && (
           <div className={`space-y-6 transition-opacity ${loading ? 'opacity-50' : ''}`} aria-busy={loading}>
             {/* The one hero number of this view: the month-end forecast (or the final actual). */}
             <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">

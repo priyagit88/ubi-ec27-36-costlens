@@ -13,6 +13,7 @@ import { AppHeader } from '../components/AppHeader'
 import { AnomalyDetailPanel } from '../components/anomalies/AnomalyDetailPanel'
 import { SeverityBadge, StatusBadge } from '../components/anomalies/Badges'
 import { FIELD, FilterSelect, Pager, SearchBox } from '../components/lists/ListControls'
+import { ClearFiltersButton, EmptyState, ErrorBox, Loading } from '../components/PageStates'
 import { moneyCents, providerName, shortDate, teamName } from '../format'
 
 const FILTER_KEYS = ['start', 'end', 'provider', 'team', 'severity', 'status', 'q', 'offset'] as const
@@ -27,7 +28,8 @@ export function AnomaliesPage() {
   const [options, setOptions] = useState<FilterOptions | null>(null)
   const [list, setList] = useState<{ key: string; page: AnomalyPage } | null>(null)
   const [error, setError] = useState<{ key: string; message: string } | null>(null)
-  const [version, setVersion] = useState(0) // bumped after a status change, to reload the list
+  // Bumped after a status change or by "Retry", to load the same list again.
+  const [version, setVersion] = useState(0)
 
   const filters = useMemo<AnomalyFilters>(() => {
     const f: Record<string, string> = {}
@@ -78,6 +80,7 @@ export function AnomaliesPage() {
   const page = list?.page
   const items = page?.items ?? []
   const counts = page?.status_counts ?? { open: 0, acknowledged: 0, resolved: 0 }
+  const hasFilters = Object.keys(filters).some((k) => k !== 'offset')
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -119,26 +122,24 @@ export function AnomaliesPage() {
         </div>
 
         {error?.key === requestKey && (
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-            Couldn't load anomalies: {error.message}
-          </div>
+          <ErrorBox title="Couldn't load anomalies" message={error.message} onRetry={() => setVersion((v) => v + 1)} />
         )}
 
         <div className={`grid gap-6 ${selectedId ? 'lg:grid-cols-[minmax(0,1fr)_420px]' : ''}`}>
-          <section className={`self-start rounded-xl border border-slate-200 bg-white shadow-sm transition-opacity ${loading && list ? 'opacity-50' : ''}`}>
+          {!list && loading && <Loading label="Loading anomalies…" />}
+          {list && <section className={`min-w-0 self-start rounded-xl border border-slate-200 bg-white shadow-sm transition-opacity ${loading ? 'opacity-50' : ''}`}
+            aria-busy={loading}>
             <p className="border-b border-slate-100 px-5 py-3 text-sm text-slate-600" aria-live="polite">
-              {!list && loading ? 'Loading…' : (
-                <>
-                  <span className="font-semibold text-slate-900">{page?.total ?? 0}</span> anomalies ·{' '}
-                  {counts.open} open · {counts.acknowledged} acknowledged · {counts.resolved} resolved
-                </>
-              )}
+              <span className="font-semibold text-slate-900">{list.page.total}</span> anomalies ·{' '}
+              {counts.open} open · {counts.acknowledged} acknowledged · {counts.resolved} resolved
             </p>
-            {list && items.length === 0 ? (
-              <p className="px-5 py-16 text-center text-sm text-slate-500">No anomalies match these filters.</p>
+            {items.length === 0 ? (
+              <EmptyState message="No anomalies match these filters."
+                hint={hasFilters ? 'Try a wider date range or fewer filters.' : 'The detector has not flagged any cost spikes.'}
+                action={hasFilters && <ClearFiltersButton onClick={() => setSearchParams(new URLSearchParams())} />} />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full min-w-[44rem] text-sm">
                   <thead className="text-left text-xs text-slate-500">
                     <tr>
                       <th className="px-5 py-2 font-medium">Date</th>
@@ -175,11 +176,9 @@ export function AnomaliesPage() {
                 </table>
               </div>
             )}
-            {page && (
-              <Pager total={page.total} limit={page.limit} offset={page.offset}
-                onOffset={(offset) => setParam('offset', offset ? String(offset) : null)} />
-            )}
-          </section>
+            <Pager total={list.page.total} limit={list.page.limit} offset={list.page.offset}
+              onOffset={(offset) => setParam('offset', offset ? String(offset) : null)} />
+          </section>}
 
           {selectedId && (
             <div className="lg:sticky lg:top-6 lg:self-start">

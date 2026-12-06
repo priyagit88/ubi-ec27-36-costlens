@@ -12,6 +12,7 @@ import {
 import { useAuth } from '../auth/AuthContext'
 import { AppHeader } from '../components/AppHeader'
 import { FIELD, FilterSelect, Pager, SearchBox } from '../components/lists/ListControls'
+import { ClearFiltersButton, EmptyState, ErrorBox, Loading } from '../components/PageStates'
 import { money, moneyCents, providerName, shortDate, teamName } from '../format'
 
 const FILTER_KEYS = [
@@ -34,6 +35,7 @@ export function CostsPage() {
   const [options, setOptions] = useState<FilterOptions | null>(null)
   const [list, setList] = useState<{ key: string; page: CostPage } | null>(null)
   const [error, setError] = useState<{ key: string; message: string } | null>(null)
+  const [attempt, setAttempt] = useState(0) // bumped by "Retry" to send the same request again
 
   const filters = useMemo<CostListFilters>(() => {
     const f: Record<string, string> = {}
@@ -45,7 +47,7 @@ export function CostsPage() {
   }, [searchParams])
 
   const seesAllTeams = user?.role === 'admin' || user?.role === 'finops'
-  const requestKey = JSON.stringify(filters)
+  const requestKey = `${JSON.stringify(filters)}|${attempt}`
   const loading = list?.key !== requestKey && error?.key !== requestKey
 
   useEffect(() => {
@@ -77,6 +79,8 @@ export function CostsPage() {
 
   const page = list?.page
   const items = page?.items ?? []
+  // Sort and page aren't filters: with only those set, an empty list means there is no data at all.
+  const hasFilters = Object.keys(filters).some((k) => k !== 'sort' && k !== 'offset')
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -125,26 +129,25 @@ export function CostsPage() {
         </div>
 
         {error?.key === requestKey && (
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-            Couldn't load costs: {error.message}
-          </div>
+          <ErrorBox title="Couldn't load costs" message={error.message} onRetry={() => setAttempt((a) => a + 1)} />
         )}
 
-        <section className={`rounded-xl border border-slate-200 bg-white shadow-sm transition-opacity ${loading && list ? 'opacity-50' : ''}`}>
+        {!list && loading && <Loading label="Loading costs…" />}
+
+        {list && <section className={`rounded-xl border border-slate-200 bg-white shadow-sm transition-opacity ${loading ? 'opacity-50' : ''}`}
+          aria-busy={loading}>
           <p className="border-b border-slate-100 px-5 py-3 text-sm text-slate-600" aria-live="polite">
-            {!list && loading ? 'Loading…' : (
-              <>
-                <span className="text-lg font-semibold text-slate-900">{money(page?.billed_total ?? 0)}</span> billed
-                across <span className="font-semibold text-slate-900">{(page?.total ?? 0).toLocaleString('en-US')}</span>{' '}
-                rows · {money(page?.effective_total ?? 0)} after discounts
-              </>
-            )}
+            <span className="text-lg font-semibold text-slate-900">{money(list.page.billed_total)}</span> billed
+            across <span className="font-semibold text-slate-900">{list.page.total.toLocaleString('en-US')}</span>{' '}
+            rows · {money(list.page.effective_total)} after discounts
           </p>
-          {list && items.length === 0 ? (
-            <p className="px-5 py-16 text-center text-sm text-slate-500">No costs match these filters.</p>
+          {items.length === 0 ? (
+            <EmptyState message="No costs match these filters."
+              hint={hasFilters ? 'Try a wider date range or fewer filters.' : 'The pipeline has not loaded any cost data yet.'}
+              action={hasFilters && <ClearFiltersButton onClick={() => setSearchParams(new URLSearchParams())} />} />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[44rem] text-sm">
                 <thead className="text-left text-xs text-slate-500">
                   <tr>
                     <th className="px-5 py-2 font-medium">Date</th>
@@ -173,11 +176,9 @@ export function CostsPage() {
               </table>
             </div>
           )}
-          {page && (
-            <Pager total={page.total} limit={page.limit} offset={page.offset}
-              onOffset={(offset) => setParam('offset', offset ? String(offset) : null)} />
-          )}
-        </section>
+          <Pager total={list.page.total} limit={list.page.limit} offset={list.page.offset}
+            onOffset={(offset) => setParam('offset', offset ? String(offset) : null)} />
+        </section>}
       </main>
     </div>
   )

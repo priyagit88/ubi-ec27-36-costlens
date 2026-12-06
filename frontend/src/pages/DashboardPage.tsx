@@ -17,6 +17,7 @@ import { DailyCostChart } from '../components/charts/DailyCostChart'
 import { RankedBars } from '../components/charts/RankedBars'
 import { FilterBar } from '../components/dashboard/FilterBar'
 import { KpiTiles } from '../components/dashboard/KpiTiles'
+import { ClearFiltersButton, EmptyState, ErrorBox, Loading } from '../components/PageStates'
 import { teamName } from '../format'
 
 const FILTER_KEYS = ['start', 'end', 'provider', 'team', 'environment', 'service_category', 'measure'] as const
@@ -36,6 +37,7 @@ export function DashboardPage() {
   const [options, setOptions] = useState<FilterOptions | null>(null)
   const [data, setData] = useState<DashboardData | null>(null)
   const [error, setError] = useState<{ key: string; message: string } | null>(null)
+  const [attempt, setAttempt] = useState(0) // bumped by "Retry" to send the same requests again
 
   const filters = useMemo<CostFilters>(() => {
     const f: CostFilters = {}
@@ -51,7 +53,7 @@ export function DashboardPage() {
   const groupBy = seesAllTeams && !filters.team ? 'team' : 'environment'
 
   // Loading = the data on screen (or the last error) answers an older request than the current one.
-  const requestKey = `${searchParams.toString()}|${groupBy}`
+  const requestKey = `${searchParams.toString()}|${groupBy}|${attempt}`
   const loading = data?.key !== requestKey && error?.key !== requestKey
 
   function handleError(key: string, err: unknown) {
@@ -60,9 +62,10 @@ export function DashboardPage() {
   }
 
   useEffect(() => {
+    if (options) return
     fetchFilterOptions().then(setOptions).catch((err) => handleError('options', err))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- load the dropdown values once
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load the dropdown values once (again after Retry)
+  }, [attempt])
 
   useEffect(() => {
     let current = true // ignore answers to an older request if the filters changed meanwhile
@@ -109,14 +112,20 @@ export function DashboardPage() {
         )}
 
         {error && (error.key === requestKey || error.key === 'options') && (
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-            Couldn't load costs: {error.message}
-          </div>
+          <ErrorBox title="Couldn't load costs" message={error.message} onRetry={() => setAttempt((a) => a + 1)} />
         )}
 
-        {!data && loading && <p className="py-20 text-center text-slate-500">Loading costs…</p>}
+        {!data && loading && <Loading label="Loading costs…" />}
 
-        {data && (
+        {data && data.summary.days === 0 && (
+          <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+            <EmptyState message="No costs for these filters."
+              hint={searchParams.size > 0 ? 'Try a wider date range or fewer filters.' : 'The pipeline has not loaded any cost data yet.'}
+              action={searchParams.size > 0 && <ClearFiltersButton onClick={() => setSearchParams(new URLSearchParams())} />} />
+          </section>
+        )}
+
+        {data && data.summary.days > 0 && (
           // While new data loads, keep the old charts visible but faded (no flashing empty state).
           <div className={`space-y-6 transition-opacity ${loading ? 'opacity-50' : ''}`} aria-busy={loading}>
             <KpiTiles summary={data.summary} />
