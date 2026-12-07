@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     seed_demo_data: bool = False
     demo_user_password: str = ""
 
+    # Local language models served by Ollama (ai/llm.py, decisions.md D-052). No API key needed.
+    ollama_base_url: str = "http://localhost:11434"
+    llm_model: str = "qwen3:1.7b"           # picked by a measured test on an 8 GB laptop (D-052)
+    embed_model: str = "nomic-embed-text"
+    llm_timeout_seconds: float = 120.0      # one model call; CPU-only laptops are slow, so be generous
+    llm_think: bool = False                 # Qwen3 "thinking" mode off: twice as slow, no better tool use
+
     @property
     def database_url(self) -> str:
         return (

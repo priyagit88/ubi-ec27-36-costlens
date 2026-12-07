@@ -31,6 +31,7 @@ export type User = {
 export type Health = {
   status: string
   database: 'up' | 'down'
+  ai: 'up' | 'no_model' | 'down' // local AI models (Ollama), decisions.md D-052
 }
 
 type LoginResponse = {
