@@ -18,7 +18,10 @@ import pandas as pd
 from pipelines.anomalies import SERIES_KEYS
 from pipelines.bronze import period_label
 from pipelines.gold import read_gold
+from pipelines.log import get_logger, setup_logging
 from pipelines.storage import StorageAdapter, get_storage
+
+log = get_logger("evaluate")
 
 
 def evaluate(labels: pd.DataFrame, flagged: pd.DataFrame) -> dict:
@@ -66,15 +69,16 @@ def main(argv: list[str] | None = None) -> dict:
     parser.add_argument("--end", type=date.fromisoformat, default=date(2026, 11, 29))
     parser.add_argument("--providers", default="aws,azure")
     args = parser.parse_args(argv)
+    setup_logging()
 
     report = run_evaluation(get_storage(), args.start, args.end, args.providers.split(","))
-    print(f"[evaluate] recall {report['recall']:.0%} "
+    log.info(f"recall {report['recall']:.0%} "
           f"({report['caught']}/{report['planted']} planted spikes caught)")
-    print(f"[evaluate] precision {report['precision']:.0%} "
+    log.info(f"precision {report['precision']:.0%} "
           f"({report['flagged_days_inside_planted_windows']}/{report['flagged_days']} "
           f"flagged days are planted)")
     for m in report["missed"]:
-        print(f"[evaluate] missed {m['anomaly_id']}: {m['team']}/{m['environment']}/{m['service_name']} "
+        log.warning(f"missed {m['anomaly_id']}: {m['team']}/{m['environment']}/{m['service_name']} "
               f"{m['start_date']}..{m['end_date']} x{m['multiplier']}")
     return report
 

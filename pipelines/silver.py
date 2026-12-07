@@ -21,7 +21,10 @@ from datetime import date
 import pandas as pd
 
 from pipelines.bronze import period_label
+from pipelines.log import get_logger, setup_logging
 from pipelines.storage import StorageAdapter, get_storage
+
+log = get_logger("silver")
 
 # The FOCUS columns required by the assignment (section 9 / FR-M02) ...
 REQUIRED_FOCUS_COLUMNS = [
@@ -223,11 +226,12 @@ def main(argv: list[str] | None = None) -> dict[str, pd.DataFrame]:
     parser.add_argument("--end", type=date.fromisoformat, default=date(2026, 11, 29))
     parser.add_argument("--providers", default="aws,azure")
     args = parser.parse_args(argv)
+    setup_logging()
 
     results = build_silver(get_storage(), args.start, args.end, args.providers.split(","))
     period = period_label(args.start, args.end)
     for provider, df in results.items():
-        print(f"[silver] {provider}: {len(df)} rows -> {silver_key(provider, period)}")
+        log.info(f"{provider}: {len(df)} rows -> {silver_key(provider, period)}")
     return results
 
 

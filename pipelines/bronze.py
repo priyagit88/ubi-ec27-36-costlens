@@ -18,7 +18,10 @@ import json
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
 
+from pipelines.log import get_logger, setup_logging
 from pipelines.storage import StorageAdapter, get_storage
+
+log = get_logger("bronze")
 
 
 @dataclass(frozen=True)
@@ -86,10 +89,11 @@ def main(argv: list[str] | None = None) -> list[BronzeResult]:
     parser.add_argument("--end", type=date.fromisoformat, default=date(2026, 11, 29))
     parser.add_argument("--providers", default="aws,azure")
     args = parser.parse_args(argv)
+    setup_logging()
 
     results = ingest_to_bronze(get_storage(), args.start, args.end, args.providers.split(","))
     for r in results:
-        print(f"[bronze] {r.source}: {r.rows} rows -> {r.bronze_key} (sha256 {r.sha256[:12]}...)")
+        log.info(f"{r.source}: {r.rows} rows -> {r.bronze_key} (sha256 {r.sha256[:12]}...)")
     return results
 
 

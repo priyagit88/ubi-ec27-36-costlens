@@ -1,6 +1,8 @@
 // All calls to the CostLens API go through this file, so the base URL, the login token and error
 // handling live in one place.
 
+import { log } from './log'
+
 // Set at build time from VITE_API_BASE_URL (.env / Docker build arg); falls back to the local API.
 export const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
 
@@ -64,15 +66,29 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (init.body) headers.set('Content-Type', 'application/json')
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers,
-    signal: AbortSignal.timeout(5000), // a hanging backend shows as an error instead of loading forever
-  })
+  const method = init.method ?? 'GET'
+  const logPath = path.split('?')[0] // the query string (filters) is left out of the log
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers,
+      signal: AbortSignal.timeout(5000), // a hanging backend shows as an error instead of loading forever
+    })
+  } catch (err) {
+    // No answer at all: backend down, network error or the 5 s timeout.
+    const error = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
+    log.error('api.unreachable', { method, path: logPath, error })
+    throw err
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => null)
     const requestId: string | null = body?.request_id ?? response.headers.get('X-Request-ID')
     let message = detailText(body?.detail, response.status)
+    // 4xx = the request was refused (warning), 5xx = our bug (error). The request ID matches the API's log.
+    const logLine = { method, path: logPath, status: response.status, requestId, message }
+    if (response.status >= 500) log.error('api.error', logLine)
+    else log.warn('api.error', logLine)
     // A server error is our bug: show the ID so the user can quote it and we can find the log lines.
     if (response.status >= 500 && requestId) message += ` (request ID ${requestId})`
     throw new ApiError(response.status, message, requestId)

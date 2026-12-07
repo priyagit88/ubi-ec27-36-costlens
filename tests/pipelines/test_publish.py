@@ -155,7 +155,9 @@ def test_cli(published, monkeypatch, capsys):
     monkeypatch.setenv("DATA_ROOT", str(storage.root))
     loaded = main(["--start", str(START), "--end", str(END)])
     assert loaded["daily_team_cost"] == scalar(engine, "SELECT count(*) FROM daily_team_cost")
-    assert "[publish]" in capsys.readouterr().out
+    # Logged as a JSON line by the "pipelines.publish" logger (pipelines/log.py).
+    line = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert line["logger"] == "pipelines.publish" and line["message"].startswith("loaded")
     with engine.connect() as conn:
         assert conn.execute(select(func.count()).select_from(text("pipeline_runs"))).scalar_one() == 2
 

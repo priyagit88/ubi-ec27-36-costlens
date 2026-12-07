@@ -156,10 +156,11 @@ def test_written_and_rerun_idempotent(built):
     assert again["anomaly_id"].is_unique
 
 
-def test_cli(built, monkeypatch, capsys):
+def test_cli(built, monkeypatch, caplog):
     storage, _ = built
     monkeypatch.setenv("DATA_ROOT", str(storage.root))
     assert set(main(["--start", str(START), "--end", str(END)])) == {"aws", "azure"}
     report = evaluate_main(["--start", str(START), "--end", str(END)])
     assert report["recall"] >= 0.8
-    assert "[evaluate] recall" in capsys.readouterr().out
+    # The result is logged (pipelines/log.py) by the "pipelines.evaluate" logger.
+    assert any(r.name == "pipelines.evaluate" and r.getMessage().startswith("recall") for r in caplog.records)

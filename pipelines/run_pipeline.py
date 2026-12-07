@@ -17,6 +17,7 @@ quality/pipeline_runs/<run_id>.json (status, timings, row counts, error), also c
 
 import argparse
 import json
+import logging
 import sys
 import time
 import uuid
@@ -31,12 +32,15 @@ from pipelines.evaluate_anomalies import run_evaluation
 from pipelines.generator.config import GeneratorConfig
 from pipelines.generator.generate import main as generate_main
 from pipelines.gold import build_daily_team_cost
+from pipelines.log import get_logger, run_id_var, setup_logging
 from pipelines.publish import database_url, publish, upsert_runs
 from pipelines.quality import DataQualityError, raise_on_errors, run_quality_checks
 from pipelines.silver import build_silver
 from pipelines.storage import LocalStorage, StorageAdapter, get_storage
 
 LABELS_KEY = "landing/anomaly_labels.csv"
+
+log = get_logger("run")
 
 
 def _now() -> str:
@@ -118,7 +122,7 @@ def _save_run_to_database(record: dict) -> None:
     try:
         upsert_runs(engine, [record])
     except Exception as exc:    # the record is already saved to storage; the next publish retries
-        print(f"[run] warning: could not save the run record to the database: {exc}")
+        log.warning(f"could not save the run record to the database: {exc}")
     finally:
         engine.dispose()
 
@@ -160,39 +164,45 @@ def run_pipeline(
         "error": None,
         "stages": [],
     }
-    t0 = time.perf_counter()
-    for name, work in stages:
-        if record["status"] == "failed":
-            record["stages"].append({"name": name, "status": "skipped", "seconds": 0.0, "summary": {}})
-            continue
-        if name == "evaluate" and not storage.exists(LABELS_KEY):
-            record["stages"].append({"name": name, "status": "skipped", "seconds": 0.0,
-                                     "summary": {"reason": "no answer key in landing/"}})
-            continue
-        if name == "publish" and not database_url():
-            record["stages"].append({"name": name, "status": "skipped", "seconds": 0.0,
-                                     "summary": {"reason": "PIPELINE_DATABASE_URL not set"}})
-            continue
+    # Every log line written during the run, by any stage, carries this run's ID (pipelines/log.py).
+    token = run_id_var.set(record["run_id"])
+    try:
+        t0 = time.perf_counter()
+        for name, work in stages:
+            if record["status"] == "failed":
+                record["stages"].append({"name": name, "status": "skipped", "seconds": 0.0, "summary": {}})
+                continue
+            if name == "evaluate" and not storage.exists(LABELS_KEY):
+                record["stages"].append({"name": name, "status": "skipped", "seconds": 0.0,
+                                         "summary": {"reason": "no answer key in landing/"}})
+                continue
+            if name == "publish" and not database_url():
+                record["stages"].append({"name": name, "status": "skipped", "seconds": 0.0,
+                                         "summary": {"reason": "PIPELINE_DATABASE_URL not set"}})
+                continue
 
-        s0 = time.perf_counter()
-        try:
-            summary, status = work(), "succeeded"
-        except Exception as exc:    # any stage error is recorded in the run record, then the run stops
-            summary, status = {}, "failed"
-            record["status"] = "failed"
-            record["error"] = f"{name}: {type(exc).__name__}: {exc}"
-            if isinstance(exc, DataQualityError):
-                summary = {"reason": "error-level data quality check failed; Gold not built"}
-        seconds = round(time.perf_counter() - s0, 2)
-        record["stages"].append({"name": name, "status": status, "seconds": seconds, "summary": summary})
-        print(f"[run] {name:9} {status:9} {seconds:6.2f}s {json.dumps(summary)}")
+            s0 = time.perf_counter()
+            try:
+                summary, status = work(), "succeeded"
+            except Exception as exc:    # any stage error is recorded in the run record, then the run stops
+                summary, status = {}, "failed"
+                record["status"] = "failed"
+                record["error"] = f"{name}: {type(exc).__name__}: {exc}"
+                if isinstance(exc, DataQualityError):
+                    summary = {"reason": "error-level data quality check failed; Gold not built"}
+            seconds = round(time.perf_counter() - s0, 2)
+            record["stages"].append({"name": name, "status": status, "seconds": seconds, "summary": summary})
+            log.log(logging.ERROR if status == "failed" else logging.INFO,
+                    f"{name} {status} in {seconds:.2f}s {json.dumps(summary)}")
 
-    if record["status"] == "running":
-        record["status"] = "succeeded"
-    record["finished_at"] = _now()
-    record["duration_seconds"] = round(time.perf_counter() - t0, 2)
-    storage.write_bytes(run_key(record["run_id"]), json.dumps(record, indent=2).encode())
-    _save_run_to_database(record)
+        if record["status"] == "running":
+            record["status"] = "succeeded"
+        record["finished_at"] = _now()
+        record["duration_seconds"] = round(time.perf_counter() - t0, 2)
+        storage.write_bytes(run_key(record["run_id"]), json.dumps(record, indent=2).encode())
+        _save_run_to_database(record)
+    finally:
+        run_id_var.reset(token)
     return record
 
 
@@ -207,13 +217,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rows", type=int, default=defaults.rows_per_provider,
                         help="rows per provider (with --generate)")
     args = parser.parse_args(argv)
+    setup_logging()
 
     record = run_pipeline(get_storage(), args.start, args.end, [p.strip() for p in args.providers.split(",")],
                           generate=args.generate, seed=args.seed, rows=args.rows)
-    print(f"[run] {record['run_id']} {record['status'].upper()} in {record['duration_seconds']}s "
-          f"-> {run_key(record['run_id'])}")
+    finished = (f"{record['run_id']} {record['status'].upper()} in {record['duration_seconds']}s "
+                f"-> {run_key(record['run_id'])}")
+    log.log(logging.INFO if record["status"] == "succeeded" else logging.ERROR, finished)
     if record["error"]:
-        print(f"[run] error: {record['error']}")
+        log.error(f"error: {record['error']}")
     return 0 if record["status"] == "succeeded" else 1
 
 

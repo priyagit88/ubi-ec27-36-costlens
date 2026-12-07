@@ -32,9 +32,12 @@ from sqlalchemy.dialects.postgresql import insert
 
 from pipelines.bronze import period_label
 from pipelines.gold import read_gold
+from pipelines.log import get_logger, setup_logging
 from pipelines.quality import results_key
 from pipelines.silver import read_silver
 from pipelines.storage import StorageAdapter, get_storage
+
+log = get_logger("publish")
 
 TABLES = ["billing_focus", "daily_team_cost", "cost_anomalies", "dq_results", "pipeline_runs"]
 RUNS_PREFIX = "quality/pipeline_runs"
@@ -188,6 +191,7 @@ def main(argv: list[str] | None = None) -> dict:
     parser.add_argument("--end", type=date.fromisoformat, default=date(2026, 11, 29))
     parser.add_argument("--providers", default="aws,azure")
     args = parser.parse_args(argv)
+    setup_logging()
 
     url = database_url()
     if not url:
@@ -197,7 +201,7 @@ def main(argv: list[str] | None = None) -> dict:
         loaded = publish(get_storage(), engine, args.start, args.end, args.providers.split(","))
     finally:
         engine.dispose()
-    print(f"[publish] {loaded}")
+    log.info(f"loaded {loaded}")
     return loaded
 
 
