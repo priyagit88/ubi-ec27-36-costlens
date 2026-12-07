@@ -9,6 +9,8 @@ export default defineConfig({
     // Component tests run in jsdom (a browser DOM in Node); `npm test` runs every src/**/*.test.ts(x) once.
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // Console output (e.g. the app's own log lines, src/log.ts) is shown only for failing tests.
+    silent: 'passed-only',
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],

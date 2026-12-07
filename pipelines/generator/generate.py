@@ -20,6 +20,9 @@ from pipelines.generator.azure_export import write_azure_export
 from pipelines.generator.config import GeneratorConfig
 from pipelines.generator.injection import write_labels
 from pipelines.generator.usage import write_usage
+from pipelines.log import get_logger, setup_logging
+
+log = get_logger("generator")
 
 WRITERS = {"aws": write_aws_export, "azure": write_azure_export}
 
@@ -39,6 +42,7 @@ def main(argv: list[str] | None = None) -> list[Path]:
     parser.add_argument("--providers", default=",".join(WRITERS), help="comma separated, e.g. aws,azure")
     parser.add_argument("--out", type=Path, default=Path("data/landing"))
     args = parser.parse_args(argv)
+    setup_logging()
 
     cfg = GeneratorConfig(
         seed=args.seed,
@@ -52,12 +56,12 @@ def main(argv: list[str] | None = None) -> list[Path]:
     written = []
     for provider in providers:
         path = WRITERS[provider](cfg, args.out / provider)
-        print(f"[generator] {provider}: wrote {path}")
+        log.info(f"{provider}: wrote {path}")
         written.append(path)
     labels = write_labels(cfg, providers, args.out)
-    print(f"[generator] labels: wrote {labels}")
+    log.info(f"labels: wrote {labels}")
     usage = write_usage(cfg, providers, args.out)
-    print(f"[generator] usage: wrote {usage}")
+    log.info(f"usage: wrote {usage}")
     return written
 
 

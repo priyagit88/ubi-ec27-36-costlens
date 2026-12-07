@@ -16,6 +16,10 @@ from pathlib import Path
 
 import pandas as pd
 
+from pipelines.log import get_logger, setup_logging
+
+log = get_logger("sample")
+
 DEFAULT_START = date(2026, 10, 14)
 DEFAULT_DAYS = 7
 
@@ -66,9 +70,10 @@ def main(argv: list[str] | None = None) -> list[Path]:
     parser.add_argument("--start", type=date.fromisoformat, default=DEFAULT_START)
     parser.add_argument("--days", type=int, default=DEFAULT_DAYS)
     args = parser.parse_args(argv)
+    setup_logging()
     written = make_sample(args.source, args.dest, args.start, args.days)
     for path in written:
-        print(f"[sample] wrote {path}")
+        log.info(f"wrote {path}")
     return written
 
 

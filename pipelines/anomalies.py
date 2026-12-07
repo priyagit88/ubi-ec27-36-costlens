@@ -24,7 +24,10 @@ import pandas as pd
 
 from pipelines.bronze import period_label
 from pipelines.gold import read_gold, write_gold
+from pipelines.log import get_logger, setup_logging
 from pipelines.storage import StorageAdapter, get_storage
+
+log = get_logger("anomalies")
 
 SERIES_KEYS = ["provider", "team", "environment", "service_name"]
 WINDOW = 14
@@ -111,11 +114,12 @@ def main(argv: list[str] | None = None) -> dict[str, pd.DataFrame]:
     parser.add_argument("--end", type=date.fromisoformat, default=date(2026, 11, 29))
     parser.add_argument("--providers", default="aws,azure")
     args = parser.parse_args(argv)
+    setup_logging()
 
     results = build_cost_anomalies(get_storage(), args.start, args.end, args.providers.split(","))
     for provider, df in results.items():
         counts = df["severity"].value_counts().to_dict()
-        print(f"[anomalies] {provider}: {len(df)} anomalous days {counts}")
+        log.info(f"{provider}: {len(df)} anomalous days {counts}")
     return results
 
 

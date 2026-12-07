@@ -13,6 +13,7 @@ Results are written to quality/dq_results/provider=<p>/period=<start>_<end>/resu
 
 import argparse
 import json
+import logging
 import sys
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
@@ -20,8 +21,11 @@ from datetime import UTC, date, datetime
 import pandas as pd
 
 from pipelines.bronze import period_label
+from pipelines.log import get_logger, setup_logging
 from pipelines.silver import REQUIRED_FOCUS_COLUMNS, UNTAGGED, read_bronze, read_silver
 from pipelines.storage import StorageAdapter, get_storage
+
+log = get_logger("quality")
 
 # The raw cost column in each provider's Bronze file (checked BEFORE conversion to numbers).
 RAW_COST_COLUMN = {"aws": "lineItem/UnblendedCost", "azure": "CostInBillingCurrency"}
@@ -143,14 +147,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--end", type=date.fromisoformat, default=date(2026, 11, 29))
     parser.add_argument("--providers", default="aws,azure")
     args = parser.parse_args(argv)
+    setup_logging()
 
     results = run_quality_checks(get_storage(), args.start, args.end, args.providers.split(","))
     for r in results:
-        print(f"[quality] {r.provider:5} {r.status.upper():4} {r.severity:7} {r.check_name}: {r.details}")
+        # pass -> INFO, warn -> WARNING, fail -> WARNING (warning-level check) or ERROR (error-level check)
+        level = logging.INFO if r.status == "pass" else (
+            logging.ERROR if r.severity == "error" else logging.WARNING)
+        log.log(level, f"{r.provider} {r.status.upper()} {r.severity} {r.check_name}: {r.details}")
     try:
         raise_on_errors(results)
     except DataQualityError as exc:
-        print(f"[quality] STOP: {exc}")
+        log.error(f"STOP: {exc}")
         return 1
     return 0
 

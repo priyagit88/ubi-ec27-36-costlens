@@ -4,6 +4,9 @@ import { BrowserRouter } from 'react-router'
 import './index.css'
 import App from './App.tsx'
 import { AuthProvider } from './auth/AuthProvider'
+import { logUncaughtErrors } from './log'
+
+logUncaughtErrors()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

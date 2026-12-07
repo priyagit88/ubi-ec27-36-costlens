@@ -17,8 +17,11 @@ from datetime import date
 import pandas as pd
 
 from pipelines.bronze import period_label
+from pipelines.log import get_logger, setup_logging
 from pipelines.silver import read_silver
 from pipelines.storage import StorageAdapter, get_storage
+
+log = get_logger("gold")
 
 GRAIN = ["usage_date", "provider", "team", "environment", "cost_center", "service_name", "service_category"]
 GOLD_COLUMNS = [*GRAIN, "billed_cost", "effective_cost", "line_count"]
@@ -89,10 +92,11 @@ def main(argv: list[str] | None = None) -> dict[str, pd.DataFrame]:
     parser.add_argument("--end", type=date.fromisoformat, default=date(2026, 11, 29))
     parser.add_argument("--providers", default="aws,azure")
     args = parser.parse_args(argv)
+    setup_logging()
 
     results = build_daily_team_cost(get_storage(), args.start, args.end, args.providers.split(","))
     for provider, df in results.items():
-        print(f"[gold] {provider}: {len(df)} daily_team_cost rows, billed ${df['billed_cost'].sum():,.2f}")
+        log.info(f"{provider}: {len(df)} daily_team_cost rows, billed ${df['billed_cost'].sum():,.2f}")
     return results
 
 

@@ -111,7 +111,10 @@ def test_cli_exit_codes(two_runs, tmp_path, monkeypatch, capsys):
     source, _, _, _ = two_runs
     monkeypatch.setenv("DATA_ROOT", str(source.root))
     assert main(["--start", str(START), "--end", str(END)]) == 0
-    assert "SUCCEEDED" in capsys.readouterr().out
+    # The command logs JSON lines (pipelines/log.py); the last one says how the run ended.
+    lines = [json.loads(x) for x in capsys.readouterr().out.splitlines() if x.startswith("{")]
+    assert "SUCCEEDED" in lines[-1]["message"] and lines[-1]["level"] == "INFO"
     monkeypatch.setenv("DATA_ROOT", str(tmp_path))         # empty folder: no landing files
     assert main(["--start", str(START), "--end", str(END)]) == 1
-    assert "error: bronze" in capsys.readouterr().out
+    lines = [json.loads(x) for x in capsys.readouterr().out.splitlines() if x.startswith("{")]
+    assert lines[-1]["level"] == "ERROR" and "error: bronze" in lines[-1]["message"]

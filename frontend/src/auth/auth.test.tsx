@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { tokenStore } from '../api'
 import { FINOPS, fakeApi, renderAs } from '../test/helpers'
 import { useAuth } from './AuthContext'
@@ -55,6 +55,42 @@ describe('auth', () => {
     render(app)
     expect(await screen.findByText('Login page')).toBeInTheDocument()
     expect(tokenStore.get()).toBeNull()
+  })
+
+  it('logs nothing for a visitor who is not logged in', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    render(app) // no saved token: no API call, no auth event
+    await screen.findByText('Login page')
+    expect(info).not.toHaveBeenCalled()
+  })
+
+  it('logs a restored session, and a login then logout, without email or token', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    tokenStore.set('old')
+    fakeApi((url) => (url.pathname === '/auth/me'
+      ? FINOPS
+      : { access_token: 'new-token', token_type: 'bearer', expires_in: 3600, user: FINOPS }))
+    render(app)
+    await userEvent.click(await screen.findByRole('button', { name: 'login' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'logout' }))
+    await screen.findByText('Login page')
+
+    expect(info.mock.calls.map((c) => c[0])).toEqual(
+      ['[CostLens] auth.session_restored', '[CostLens] auth.login', '[CostLens] auth.logout'])
+    expect(info).toHaveBeenCalledWith('[CostLens] auth.login', expect.objectContaining({ userId: 2, role: 'finops' }))
+    const logged = JSON.stringify(info.mock.calls)
+    expect(logged).not.toContain('new-token')
+    expect(logged).not.toContain('finops@costlens.example')
+  })
+
+  it('logs an expired session', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    tokenStore.set('expired')
+    fakeApi(() => ({ status: 401, body: { detail: 'Token expired' } }))
+    render(app)
+    await screen.findByText('Login page')
+    expect(info).toHaveBeenCalledWith('[CostLens] auth.session_expired', expect.anything())
   })
 
   it('saves the token on login and clears it on logout', async () => {
