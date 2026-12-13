@@ -30,7 +30,8 @@ def note(message: str) -> None:
 
 
 def evaluate_assistant(db, llm, prefix: str = "") -> list[dict]:
-    """`prefix` picks the question set in questions.json: "" (basic) or "hard_" (near misses, rewordings)."""
+    """`prefix` picks the question set in questions.json: "pdf_" (the assignment's example questions),
+    "" (basic) or "hard_" (near misses, rewordings)."""
     data = json.loads(QUESTIONS.read_text(encoding="utf-8"))
     cases = data[f"{prefix}answerable"] + [{"q": q} for q in data[f"{prefix}unanswerable"]]
     rows = []
@@ -83,7 +84,7 @@ def assistant_section(title: str, rows: list[dict]) -> list[str]:
     return lines + [""]
 
 
-def report(llm, basic: list[dict], hard: list[dict], runs: list[dict]) -> str:
+def report(llm, pdf: list[dict], basic: list[dict], hard: list[dict], runs: list[dict]) -> str:
     lines = [
         "# AI evaluation", "",
         f"Run on {datetime.now(UTC):%Y-%m-%d} with chat model `{llm.chat_model}` and embedding model "
@@ -91,7 +92,8 @@ def report(llm, basic: list[dict], hard: list[dict], runs: list[dict]) -> str:
         "The policies and the questions were written by the same author on the same day. Treat the basic set "
         "as a smoke test, not as proof of accuracy. The fact check is a simple phrase match.", "",
     ]
-    lines += assistant_section("basic set", basic) + assistant_section("harder set", hard)
+    lines += (assistant_section("the assignment's example questions", pdf)
+              + assistant_section("basic set", basic) + assistant_section("harder set", hard))
     lines += ["## Optimisation Agent", "", table(agent_summary(runs)), "",
               "The action and savings come from fixed rules, so these measures cover only the model's part. "
               "The "
@@ -107,10 +109,11 @@ def report(llm, basic: list[dict], hard: list[dict], runs: list[dict]) -> str:
 def main() -> None:
     llm = get_llm()
     with SessionLocal() as db:
+        pdf = evaluate_assistant(db, llm, "pdf_")
         basic = evaluate_assistant(db, llm)
         hard = evaluate_assistant(db, llm, "hard_")
         runs = evaluate_agent(db, llm)
-    print(report(llm, basic, hard, runs))
+    print(report(llm, pdf, basic, hard, runs))
 
 
 if __name__ == "__main__":

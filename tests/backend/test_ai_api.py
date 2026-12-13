@@ -22,6 +22,7 @@ from app.db import get_db
 from app.main import app
 from app.models import BillingFocus, CostAnomaly, PolicyChunk, ResourceUsage, User
 from app.seed import seed
+from app.services import agent_tools, policy
 from tests.ai.fakes import FakeLLM, json_reply
 
 TEST_URL = os.getenv("TEST_DATABASE_URL")
@@ -114,6 +115,33 @@ def test_assistant_answers_with_a_citation_and_indexes_once(env):
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(PolicyChunk)) == len(load_chunks())
     assert len([t for t in model.embedded if t.startswith("search_document")]) == len(load_chunks())
+
+
+def test_the_search_can_be_limited_to_one_policy_document(env):
+    call, model, engine = env
+    topics = call("viewer.checkout", "GET", "/assistant/topics").json()
+    assert {"id": "budgets", "title": "Budget and Forecast Policy"} in topics
+    assert len(topics) == len({c.doc_id for c in load_chunks()})
+
+    with Session(engine) as session:
+        everywhere = policy.search(session, model, TAGS_QUESTION)
+        only_budgets = policy.search(session, model, TAGS_QUESTION, only=["budgets"])
+    assert everywhere[0].doc_id == "tagging"
+    assert only_budgets and {h.doc_id for h in only_budgets} == {"budgets"}
+
+    body = call("finops", "POST", "/assistant/ask",
+                json={"question": TAGS_QUESTION, "topic": "tagging"}).json()
+    assert body["answered"] and {c["doc_id"] for c in body["citations"]} == {"tagging"}
+    unknown = call("finops", "POST", "/assistant/ask", json={"question": TAGS_QUESTION, "topic": "holidays"})
+    assert unknown.status_code == 422 and "holidays" in unknown.json()["detail"]
+
+
+def test_the_agent_searches_only_the_policies_about_acting_on_an_anomaly(env):
+    _, model, engine = env
+    with Session(engine) as session:
+        anomaly = session.scalar(select(CostAnomaly).where(CostAnomaly.anomaly_id == "anom-payments1"))
+        sections = agent_tools.policy_sections(session, model, anomaly)
+    assert sections and {s["doc_id"] for s in sections} <= set(agent_tools.ANOMALY_POLICIES)
 
 
 def test_assistant_needs_login_and_reports_a_missing_model(env):

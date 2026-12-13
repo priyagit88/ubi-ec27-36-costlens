@@ -2,7 +2,7 @@ import pytest
 from fakes import FakeLLM, json_reply, says
 
 from ai.llm import LLMError
-from ai.policy import corpus_hash, load_chunks
+from ai.policy import corpus_hash, load_chunks, topics
 from ai.rag import DECLINED, Hit, answer_question
 
 HITS = [Hit("tagging", "Tagging", "Mandatory tags", "team, environment, cost-center", 0.8),
@@ -15,6 +15,26 @@ def test_corpus_is_split_into_titled_sections():
     assert all(c.doc_title and c.section and len(c.content) > 40 for c in chunks)
     assert len({(c.doc_id, c.section) for c in chunks}) == len(chunks)
     assert chunks[0].embed_text.startswith("search_document: ")
+
+
+def test_topics_are_the_documents_with_their_titles():
+    found = topics(load_chunks())
+    assert list(found) == ["anomaly-response", "approvals", "budgets", "idle-resources", "rightsizing",
+                           "tagging"]
+    assert found["budgets"] == "Budget and Forecast Policy"
+
+
+def test_the_policies_answer_the_assignments_example_questions():
+    """PDF §6.5 lists three questions the assistant must handle; a section must state each answer."""
+    text = {(c.doc_id, c.section): c.content for c in load_chunks()}
+    over_20 = text["budgets", "Exceeding the budget by 20 percent or more"]
+    assert "20 percent or more above its budget" in over_20
+    assert "stopped as soon as its team lead approves" in text["idle-resources", "Stopping idle resources"]
+    assert "team, environment and cost-center" in text["tagging", "Mandatory tags"]
+
+
+def test_the_decline_uses_the_assignments_wording():
+    assert DECLINED == "Not found in the available sources."
 
 
 def test_corpus_hash_changes_with_the_text_or_the_model(tmp_path):

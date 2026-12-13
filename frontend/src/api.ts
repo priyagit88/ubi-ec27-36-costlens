@@ -365,8 +365,14 @@ const AI_TIMEOUT_MS = 180_000
 export type Citation = { doc_id: string; title: string; section: string; text: string }
 export type AssistantAnswer = { answered: boolean; answer: string; citations: Citation[] }
 
-export const askAssistant = (question: string) =>
-  request<AssistantAnswer>('/assistant/ask', { method: 'POST', body: JSON.stringify({ question }) }, AI_TIMEOUT_MS)
+export type PolicyTopic = { id: string; title: string }
+
+export const getPolicyTopics = () => request<PolicyTopic[]>('/assistant/topics')
+
+// `topic` limits the search to one policy document (metadata filter); left out = all policies.
+export const askAssistant = (question: string, topic?: string) =>
+  request<AssistantAnswer>('/assistant/ask',
+    { method: 'POST', body: JSON.stringify(topic ? { question, topic } : { question }) }, AI_TIMEOUT_MS)
 
 export type RecommendationStatus = 'pending' | 'approved' | 'rejected' | 'executed'
 

@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react'
-import { ApiError, askAssistant, type AssistantAnswer } from '../api'
+import { useEffect, useState, type FormEvent } from 'react'
+import { ApiError, askAssistant, getPolicyTopics, type AssistantAnswer, type PolicyTopic } from '../api'
 import { AppHeader } from '../components/AppHeader'
+import { FilterSelect } from '../components/lists/ListControls'
 import { Loading } from '../components/PageStates'
 
 const EXAMPLES = [
@@ -10,12 +11,19 @@ const EXAMPLES = [
 ]
 
 // Questions about the FinOps policies: the answer comes with the policy sections it was taken from,
-// or the assistant says the policies don't cover it.
+// or the assistant says the answer was not found in them. "Policy" limits the search to one document.
 export function AssistantPage() {
   const [question, setQuestion] = useState('')
   const [result, setResult] = useState<{ question: string; answer: AssistantAnswer } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
+  const [topics, setTopics] = useState<PolicyTopic[]>([])
+  const [topic, setTopic] = useState('')
+
+  // The topic list is a convenience: if it can't be loaded the page still works with "All policies".
+  useEffect(() => {
+    getPolicyTopics().then((list) => setTopics(Array.isArray(list) ? list : [])).catch(() => setTopics([]))
+  }, [])
 
   async function ask(text: string) {
     setQuestion(text)
@@ -23,7 +31,7 @@ export function AssistantPage() {
     setError(null)
     setResult(null)
     try {
-      setResult({ question: text, answer: await askAssistant(text) })
+      setResult({ question: text, answer: await askAssistant(text, topic || undefined) })
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Can't reach the API, or it took too long")
     } finally {
@@ -51,6 +59,8 @@ export function AssistantPage() {
             <input value={question} onChange={(e) => setQuestion(e.target.value)} className="input"
               required minLength={3} maxLength={300} />
           </label>
+          <FilterSelect label="Policy" value={topic} options={topics.map((t) => t.id)} allLabel="All policies"
+            format={(id) => topics.find((t) => t.id === id)?.title ?? id} onChange={setTopic} />
           <button type="submit" disabled={asking} className="btn btn--primary">Ask</button>
         </form>
 

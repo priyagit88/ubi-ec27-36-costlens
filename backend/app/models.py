@@ -264,7 +264,7 @@ class PolicyChunk(Base):
     __tablename__ = "policy_chunks"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    doc_id: Mapped[str] = mapped_column(String(50))
+    doc_id: Mapped[str] = mapped_column(String(50), index=True)    # the search's metadata filter
     doc_title: Mapped[str] = mapped_column(String(100))
     section: Mapped[str] = mapped_column(String(100))
     content: Mapped[str] = mapped_column(Text)

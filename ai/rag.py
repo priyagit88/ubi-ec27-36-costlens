@@ -15,7 +15,8 @@ from ai.llm import LLMError, OllamaClient
 # drops clearly unrelated questions, the model makes the finer decision.
 MIN_SIMILARITY = 0.55
 TOP_K = 4
-DECLINED = "The policy documents don't cover this question."
+# The wording the assignment asks for (PDF §6.5).
+DECLINED = "Not found in the available sources."
 
 SYSTEM = (
     "You answer questions about a company's cloud cost (FinOps) policies.\n"

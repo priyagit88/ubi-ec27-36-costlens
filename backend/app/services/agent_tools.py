@@ -12,6 +12,9 @@ from app.services import policy
 WINDOW_DAYS = 14
 TOP_RESOURCES = 3
 POLICY_HITS = 2
+# Metadata filter for the agent's policy search: the documents about acting on one anomaly. Budgets and
+# tagging are team-level rules, never the reason to stop or resize a single resource.
+ANOMALY_POLICIES = ["anomaly-response", "idle-resources", "rightsizing", "approvals"]
 
 
 def cost_drivers(db: Session, anomaly: CostAnomaly) -> list[dict]:
@@ -61,5 +64,6 @@ def resource_usage(db: Session, anomaly: CostAnomaly, resource_id: str | None) -
 
 def policy_sections(db: Session, llm: OllamaClient, anomaly: CostAnomaly) -> list[dict]:
     hits = policy.search(db, llm, f"Cost anomaly of {anomaly.severity} severity on {anomaly.service_name}: "
-                                  "idle or oversized resource, response time and approval", POLICY_HITS)
+                                  "idle or oversized resource, response time and approval", POLICY_HITS,
+                         only=ANOMALY_POLICIES)
     return [{"doc_id": h.doc_id, "title": h.doc_title, "section": h.section, "text": h.content} for h in hits]
