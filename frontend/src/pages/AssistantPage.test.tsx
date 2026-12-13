@@ -25,7 +25,7 @@ describe('AssistantPage', () => {
     const answer = await screen.findByRole('region', { name: 'Answer' })
     expect(within(answer).getByText('The team lead approves.')).toBeInTheDocument()
     expect(within(answer).getByText('Change Approval Policy: Who approves')).toBeInTheDocument()
-    const ask = api.mock.calls.find(([input]) => String(input).endsWith('/assistant/ask'))!
+    const ask = api.mock.calls.find(([input]) => String(input).endsWith('/chat'))!
     expect(JSON.parse(String(ask[1]!.body))).toEqual({ question: 'Who approves?' })   // no topic = all policies
   })
 
@@ -40,7 +40,7 @@ describe('AssistantPage', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Question' }), 'What if we overspend?')
     await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
     await screen.findByRole('region', { name: 'Answer' })
-    const ask = api.mock.calls.find(([input]) => String(input).endsWith('/assistant/ask'))!
+    const ask = api.mock.calls.find(([input]) => String(input).endsWith('/chat'))!
     expect(JSON.parse(String(ask[1]!.body))).toEqual({ question: 'What if we overspend?', topic: 'budgets' })
   })
 

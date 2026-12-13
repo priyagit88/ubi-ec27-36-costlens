@@ -98,7 +98,7 @@ def env():
     command.downgrade(cfg, "base")
 
 
-DRAFT = "/anomalies/anom-payments1/recommendation"
+DRAFT = "/recommendations/anom-payments1/draft"
 
 
 def audit_actions(call):
@@ -108,7 +108,7 @@ def audit_actions(call):
 def test_assistant_answers_with_a_citation_and_indexes_once(env):
     call, model, engine = env
     for _ in range(2):
-        body = call("viewer.checkout", "POST", "/assistant/ask",
+        body = call("viewer.checkout", "POST", "/chat",
                     json={"question": TAGS_QUESTION}).json()
     assert body["answered"] and body["citations"][0]["doc_id"] == "tagging"
     assert body["citations"][0]["text"]
@@ -119,7 +119,7 @@ def test_assistant_answers_with_a_citation_and_indexes_once(env):
 
 def test_the_search_can_be_limited_to_one_policy_document(env):
     call, model, engine = env
-    topics = call("viewer.checkout", "GET", "/assistant/topics").json()
+    topics = call("viewer.checkout", "GET", "/chat/topics").json()
     assert {"id": "budgets", "title": "Budget and Forecast Policy"} in topics
     assert len(topics) == len({c.doc_id for c in load_chunks()})
 
@@ -129,10 +129,10 @@ def test_the_search_can_be_limited_to_one_policy_document(env):
     assert everywhere[0].doc_id == "tagging"
     assert only_budgets and {h.doc_id for h in only_budgets} == {"budgets"}
 
-    body = call("finops", "POST", "/assistant/ask",
+    body = call("finops", "POST", "/chat",
                 json={"question": TAGS_QUESTION, "topic": "tagging"}).json()
     assert body["answered"] and {c["doc_id"] for c in body["citations"]} == {"tagging"}
-    unknown = call("finops", "POST", "/assistant/ask", json={"question": TAGS_QUESTION, "topic": "holidays"})
+    unknown = call("finops", "POST", "/chat", json={"question": TAGS_QUESTION, "topic": "holidays"})
     assert unknown.status_code == 422 and "holidays" in unknown.json()["detail"]
 
 
@@ -146,10 +146,10 @@ def test_the_agent_searches_only_the_policies_about_acting_on_an_anomaly(env):
 
 def test_assistant_needs_login_and_reports_a_missing_model(env):
     call, model, _ = env
-    assert TestClient(app).post("/assistant/ask", json={"question": "hello there"}).status_code == 401
+    assert TestClient(app).post("/chat", json={"question": "hello there"}).status_code == 401
     model.down = True
     question = {"question": TAGS_QUESTION}
-    assert call("finops", "POST", "/assistant/ask", json=question).status_code == 503
+    assert call("finops", "POST", "/chat", json=question).status_code == 503
     assert call("finops", "POST", DRAFT).status_code == 503
 
 
@@ -167,7 +167,7 @@ def test_agent_drafts_from_the_evidence(env):
 def test_who_may_draft_and_see(env):
     call, _, _ = env
     assert call("viewer.checkout", "POST", DRAFT).status_code == 404            # another team's
-    assert call("viewer.checkout", "POST", "/anomalies/anom-checkout1/recommendation").status_code == 403
+    assert call("viewer.checkout", "POST", "/recommendations/anom-checkout1/draft").status_code == 403
     call("finops", "POST", DRAFT)
     assert call("lead.checkout", "GET", "/recommendations").json()["total"] == 0
     assert call("lead.payments", "GET", "/recommendations?status=pending").json()["total"] == 1
@@ -176,18 +176,21 @@ def test_who_may_draft_and_see(env):
 def test_nothing_runs_without_the_team_leads_approval(env):
     call, _, _ = env
     rec = call("finops", "POST", DRAFT).json()["id"]
-    run, decide = f"/recommendations/{rec}/execute", f"/recommendations/{rec}/decision"
+    run = f"/recommendations/{rec}/execute"
+    approve, reject = f"/recommendations/{rec}/approve", f"/recommendations/{rec}/reject"
     for who in ("finops", "admin", "lead.payments"):
         response = call(who, "POST", run)
         assert response.status_code == 409 and "approval is required" in response.json()["detail"]
-    for who in ("finops", "admin"):
-        assert call(who, "POST", decide, json={"decision": "approved"}).status_code == 403
-    assert call("lead.checkout", "POST", decide, json={"decision": "approved"}).status_code == 404
+    for who in ("finops", "admin"):                          # not the approver role -> 403 (AC-07)
+        assert call(who, "POST", approve).status_code == 403
+        assert call(who, "POST", reject).status_code == 403
+    assert call("lead.checkout", "POST", approve).status_code == 404
     assert audit_actions(call) == ["recommendation.created"]
 
-    approved = call("lead.payments", "POST", decide, json={"decision": "approved", "note": "ok"}).json()
+    approved = call("lead.payments", "POST", approve, json={"note": "ok"}).json()
     assert approved["status"] == "approved" and approved["decided_by"] == "Pat Lead"
-    assert call("lead.payments", "POST", decide, json={"decision": "rejected"}).status_code == 409
+    assert approved["decision_note"] == "ok"
+    assert call("lead.payments", "POST", reject).status_code == 409
     assert call("lead.checkout", "POST", run).status_code == 404
     assert call("finops", "POST", run).json()["status"] == "executed"
     assert call("finops", "POST", run).status_code == 409
@@ -198,8 +201,9 @@ def test_nothing_runs_without_the_team_leads_approval(env):
 def test_a_rejected_recommendation_cannot_run_and_can_be_redrafted(env):
     call, _, _ = env
     rec = call("lead.payments", "POST", DRAFT).json()["id"]
-    body = {"decision": "rejected", "note": "planned load test"}
-    assert call("lead.payments", "POST", f"/recommendations/{rec}/decision", json=body).status_code == 200
+    body = {"note": "planned load test"}
+    rejected = call("lead.payments", "POST", f"/recommendations/{rec}/reject", json=body).json()
+    assert rejected["status"] == "rejected" and rejected["decision_note"] == "planned load test"
     assert call("lead.payments", "POST", f"/recommendations/{rec}/execute").status_code == 409
     assert call("lead.payments", "POST", DRAFT).json()["id"] != rec
 

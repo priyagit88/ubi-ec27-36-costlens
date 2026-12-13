@@ -9,6 +9,7 @@ Every step writes an audit row in the same transaction (app/services/audit.py).
 
 from dataclasses import asdict
 from datetime import UTC, datetime
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -20,7 +21,7 @@ from ai.recommend import Proposal, propose
 from app.auth import visible_team
 from app.models import CostAnomaly, Recommendation, User
 from app.schemas.common import Page
-from app.schemas.recommendations import Decision, RecommendationFilters, RecommendationOut
+from app.schemas.recommendations import RecommendationFilters, RecommendationOut
 from app.services import agent_tools, audit
 from app.services.anomalies import EDIT_ROLES
 from app.services.errors import AIUnavailableError, ConflictError, NotFoundError, PermissionDeniedError
@@ -150,19 +151,20 @@ def _locked(db: Session, user: User, rec_id: int) -> Recommendation:
     return rec
 
 
-def decide(db: Session, user: User, rec_id: int, body: Decision) -> RecommendationOut:
+def decide(db: Session, user: User, rec_id: int, decision: Literal["approved", "rejected"],
+           note: str | None) -> RecommendationOut:
     rec = _locked(db, user, rec_id)
     if not _is_team_lead(user, rec.team):
         raise PermissionDeniedError("Only the team lead of the owning team can approve or reject")
     if rec.status != "pending":
         raise ConflictError(f"This recommendation is already {rec.status}")
-    note = (body.note or "").strip() or None
-    action = (audit.RECOMMENDATION_APPROVED if body.decision == "approved"
+    note = (note or "").strip() or None
+    action = (audit.RECOMMENDATION_APPROVED if decision == "approved"
               else audit.RECOMMENDATION_REJECTED)
     audit.record(db, user, action, "recommendation", str(rec.id), old_value={"status": rec.status},
-                 new_value={"status": body.decision}, note=note)
+                 new_value={"status": decision}, note=note)
     rec.status, rec.decided_by, rec.decided_at, rec.decision_note = (
-        body.decision, user.id, datetime.now(UTC), note)
+        decision, user.id, datetime.now(UTC), note)
     db.commit()
     return _load(db, user, rec.id)
 

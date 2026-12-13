@@ -18,7 +18,7 @@ describe('RecommendationSection', () => {
     const approved: Recommendation = { ...REC, status: 'approved', decided_by: 'Pat Lead', can_decide: false, can_execute: true }
     fakeApi((url) => {
       if (url.pathname === '/recommendations') return page([])
-      if (url.pathname.endsWith('/decision')) return approved
+      if (url.pathname.endsWith('/approve')) return approved
       if (url.pathname.endsWith('/execute')) return { ...approved, status: 'executed', can_execute: false }
       return REC
     })
@@ -43,6 +43,8 @@ describe('RecommendationSection', () => {
     await userEvent.type(await screen.findByRole('textbox', { name: /Reason/ }), 'load test')
     await userEvent.click(screen.getByRole('button', { name: 'Reject' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Only the team lead can approve')
-    expect(JSON.parse(String(api.mock.calls.at(-1)![1]!.body))).toEqual({ decision: 'rejected', note: 'load test' })
+    const [input, init] = api.mock.calls.at(-1)!
+    expect(String(input)).toMatch(/\/recommendations\/\d+\/reject$/)
+    expect(JSON.parse(String(init!.body))).toEqual({ note: 'load test' })
   })
 })
