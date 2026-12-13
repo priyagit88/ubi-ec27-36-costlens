@@ -15,24 +15,28 @@ type Status = {
   checkedAt: Date | null
 }
 
-const BADGE: Record<CheckState, { label: string; className: string }> = {
-  checking: { label: 'Checking…', className: 'bg-slate-100 text-slate-600' },
-  up: { label: 'Up', className: 'bg-emerald-100 text-emerald-800' },
-  down: { label: 'Down', className: 'bg-red-100 text-red-800' },
+const BADGE: Record<CheckState, { label: string; color: string }> = {
+  checking: { label: 'Checking…', color: 'var(--color-muted)' },
+  up: { label: 'Up', color: 'var(--color-ok)' },
+  down: { label: 'Down', color: 'var(--color-critical)' },
   // Ollama runs but a model is missing, usually because the first download is still going.
-  no_model: { label: 'Downloading model', className: 'bg-amber-100 text-amber-900' },
+  no_model: { label: 'Downloading model', color: 'var(--color-warn)' },
 }
 
 function StatusCard({ title, description, state }: { title: string; description: string; state: CheckState }) {
   const badge = BADGE[state]
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between gap-4">
-        <h3 className="text-lg font-semibold text-slate-900">{title}</h3>
-        <span className={`rounded-full px-3 py-1 text-sm font-medium ${badge.className}`}>{badge.label}</span>
-      </div>
-      <p className="mt-2 text-sm text-slate-500">{description}</p>
-    </div>
+    <li>
+      <h3>{title}</h3>
+      <span className="mark">
+        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+          {state === 'up' ? <circle cx="5" cy="5" r="5" fill={badge.color} />
+            : <path d="M5 0 L10 5 L5 10 L0 5 Z" fill={badge.color} />}
+        </svg>
+        {badge.label}
+      </span>
+      <p className="muted">{description}</p>
+    </li>
   )
 }
 
@@ -59,21 +63,23 @@ export function SystemStatus() {
 
   return (
     <section aria-label="System status">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="services">
         <StatusCard title="API" description={`FastAPI backend at ${API_BASE_URL}`} state={status.api} />
         <StatusCard title="Database" description="PostgreSQL, as reported by /health" state={status.database} />
         <StatusCard title="AI model" description="Local language models (Ollama) for the agent and chat"
           state={status.ai} />
-      </div>
+      </ul>
       {status.error && (
-        <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          Can't reach the API ({status.error}). Is the backend running? Try{' '}
-          <code className="font-mono">docker compose up -d backend</code>.
+        <div role="alert" className="alert alert--start">
+          <span>
+            Can't reach the API ({status.error}). Is the backend running? Try{' '}
+            <code className="mono">docker compose up -d backend</code>.
+          </span>
         </div>
       )}
-      <p className="mt-3 text-xs text-slate-500">
+      <p className="muted small">
         {status.checkedAt
-          ? `Last checked ${status.checkedAt.toLocaleTimeString()} · refreshes every ${REFRESH_MS / 1000} s`
+          ? `Last checked ${status.checkedAt.toLocaleTimeString()}, refreshes every ${REFRESH_MS / 1000} s`
           : 'Checking…'}
       </p>
     </section>

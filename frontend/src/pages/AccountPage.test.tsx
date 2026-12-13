@@ -10,7 +10,7 @@ describe('AccountPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Pay Lead' })).toBeInTheDocument()
     expect(screen.getByText('Payments')).toBeInTheDocument()
-    expect(screen.getByText("Sees your team's costs and submits recommendations.")).toBeInTheDocument()
+    expect(screen.getByText("Sees your team's costs and approves or rejects its recommendations.")).toBeInTheDocument()
     expect(await screen.findAllByText('Up')).toHaveLength(3) // API + database + AI model
   })
 

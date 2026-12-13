@@ -195,3 +195,12 @@ def test_billing_focus_columns_and_tags(published):
     assert row.tags == json.loads(silver["Tags"])                  # stored as real JSON ...
     tagged_env = scalar(engine, "SELECT count(*) FROM billing_focus WHERE tags->>'environment' = 'prod'")
     assert tagged_env > 0                                          # ... so it can be queried
+
+
+@needs_db
+def test_usage_metrics_are_loaded_once_per_resource_and_day(published):
+    _, engine, _, _ = published
+    rows = scalar(engine, "SELECT count(*) FROM resource_usage")
+    distinct = scalar(engine,
+                      "SELECT count(DISTINCT (provider, resource_id, usage_date)) FROM resource_usage")
+    assert rows == distinct > 0          # the second run replaced the rows, it did not add to them

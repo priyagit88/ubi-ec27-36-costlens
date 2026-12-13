@@ -1,0 +1,182 @@
+"""Recommendations: the agent drafts them, the owning team's lead decides, then a simulated execution.
+
+The rules are enforced here, on the server, whatever the frontend shows:
+- anyone who may review an anomaly (admin, finops, the team's lead) may ask for a draft;
+- only the team lead of the owning team may approve or reject it;
+- it can be executed only while approved. Execution is SIMULATED: nothing in any cloud changes.
+Every step writes an audit row in the same transaction (app/services/audit.py).
+"""
+
+from dataclasses import asdict
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, aliased
+
+from ai.agent import run_agent
+from ai.llm import LLMError, OllamaClient
+from ai.recommend import Proposal, propose
+from app.auth import visible_team
+from app.models import CostAnomaly, Recommendation, User
+from app.schemas.common import Page
+from app.schemas.recommendations import Decision, RecommendationFilters, RecommendationOut
+from app.services import agent_tools, audit
+from app.services.anomalies import EDIT_ROLES
+from app.services.errors import AIUnavailableError, ConflictError, NotFoundError, PermissionDeniedError
+from app.services.listing import paginate
+
+OPEN_STATUSES = ("pending", "approved")
+Creator, Decider, Executor = aliased(User), aliased(User), aliased(User)
+
+
+def _is_team_lead(user: User, team: str) -> bool:
+    return user.role == "team_lead" and user.team_id == team
+
+
+def _may_execute(user: User, team: str) -> bool:
+    return user.role in ("admin", "finops") or _is_team_lead(user, team)
+
+
+def _query():
+    return (select(Recommendation, Creator.full_name, Decider.full_name, Executor.full_name)
+            .join(Creator, Recommendation.created_by == Creator.id)
+            .join(Decider, Recommendation.decided_by == Decider.id, isouter=True)
+            .join(Executor, Recommendation.executed_by == Executor.id, isouter=True))
+
+
+def _out(user: User, rec: Recommendation, created_by: str, decided_by: str | None,
+         executed_by: str | None) -> RecommendationOut:
+    fields = ("id", "anomaly_id", "team", "provider", "service_name", "resource_id", "action",
+              "current_size", "target_size", "savings_period", "savings_basis", "explanation", "evidence",
+              "status",
+              "created_at", "decided_at", "decision_note", "executed_at")
+    return RecommendationOut(
+        **{c: getattr(rec, c) for c in fields},
+        estimated_savings=float(rec.estimated_savings),
+        created_by=created_by, decided_by=decided_by, executed_by=executed_by,
+        can_decide=rec.status == "pending" and _is_team_lead(user, rec.team),
+        can_execute=rec.status == "approved" and _may_execute(user, rec.team),
+    )
+
+
+def _load(db: Session, user: User, rec_id: int) -> RecommendationOut:
+    return _out(user, *db.execute(_query().where(Recommendation.id == rec_id)).one())
+
+
+def list_recommendations(db: Session, user: User, filters: RecommendationFilters) -> Page[RecommendationOut]:
+    conditions = []
+    if team := visible_team(user, None):
+        conditions.append(Recommendation.team == team)
+    for name in ("status", "anomaly_id"):
+        if getattr(filters, name):
+            conditions.append(getattr(Recommendation, name) == getattr(filters, name))
+    query = _query().where(*conditions).order_by(Recommendation.created_at.desc(), Recommendation.id.desc())
+    rows, total = paginate(db, query, filters)
+    return Page[RecommendationOut](items=[_out(user, *row) for row in rows], total=total,
+                                   limit=filters.limit, offset=filters.offset)
+
+
+def draft(db: Session, llm: OllamaClient, anomaly: CostAnomaly) -> tuple[Proposal, str, dict]:
+    """Run the agent for one anomaly: (proposal, explanation, evidence). Nothing is saved, so the
+    evaluation can use it too."""
+    drivers = agent_tools.cost_drivers(db, anomaly)
+    main = drivers[0] if drivers else None
+    usage = agent_tools.resource_usage(db, anomaly, main["resource_id"] if main else None)
+    proposal = propose(float(anomaly.cost_delta), main["normal_daily_cost"] if main else 0.0,
+                       usage.get("size"), usage.get("cpu_avg_pct"))
+    facts = {
+        "team": anomaly.team, "environment": anomaly.environment, "provider": anomaly.provider,
+        "service": anomaly.service_name, "date": anomaly.usage_date.isoformat(),
+        "actual_cost_usd": round(float(anomaly.actual_cost), 2),
+        "expected_cost_usd": round(float(anomaly.expected_cost), 2), "severity": anomaly.severity,
+    }
+    tools = {
+        "get_cost_drivers": lambda: drivers,
+        "get_resource_usage": lambda: usage,
+        "search_policy": lambda: agent_tools.policy_sections(db, llm, anomaly),
+    }
+    state = run_agent(llm, facts, tools, asdict(proposal))
+    evidence = {
+        "anomaly": facts, "cost_drivers": drivers, "usage": usage, "tool_calls": state["trace"],
+        "policies": [{k: p[k] for k in ("doc_id", "title", "section")}
+                     for p in state["results"]["search_policy"]],
+    }
+    return proposal, state["explanation"] or proposal.savings_basis, evidence
+
+
+def create(db: Session, llm: OllamaClient, user: User, anomaly_id: str) -> RecommendationOut:
+    """Draft a recommendation for an anomaly, or return the one that is still open."""
+    anomaly = db.get(CostAnomaly, anomaly_id)
+    team = visible_team(user, None)
+    if anomaly is None or (team is not None and anomaly.team != team):
+        raise NotFoundError("Anomaly not found")
+    if user.role not in EDIT_ROLES:
+        raise PermissionDeniedError("Viewers can't request recommendations")
+
+    open_one = select(Recommendation.id).where(Recommendation.anomaly_id == anomaly_id,
+                                               Recommendation.status.in_(OPEN_STATUSES))
+    if existing := db.scalar(open_one):
+        return _load(db, user, existing)
+    try:
+        proposal, explanation, evidence = draft(db, llm, anomaly)
+    except LLMError as exc:
+        raise AIUnavailableError("The AI model is unavailable, please try again shortly") from exc
+
+    rec = Recommendation(
+        anomaly_id=anomaly_id, team=anomaly.team, provider=anomaly.provider,
+        service_name=anomaly.service_name, resource_id=evidence["usage"]["resource_id"],
+        explanation=explanation, evidence=evidence, created_by=user.id, **asdict(proposal),
+    )
+    db.add(rec)
+    try:
+        db.flush()
+    except IntegrityError:          # someone else drafted one while the model was working
+        db.rollback()
+        return _load(db, user, db.scalar(open_one))
+    audit.record(db, user, audit.RECOMMENDATION_CREATED, "recommendation", str(rec.id), old_value=None,
+                 new_value={"status": "pending", "action": rec.action, "anomaly_id": anomaly_id,
+                            "estimated_savings": proposal.estimated_savings})
+    db.commit()
+    return _load(db, user, rec.id)
+
+
+def _locked(db: Session, user: User, rec_id: int) -> Recommendation:
+    """The row, locked until commit, so two people can't decide or execute it at the same time."""
+    rec = db.get(Recommendation, rec_id, with_for_update=True, populate_existing=True)
+    team = visible_team(user, None)
+    if rec is None or (team is not None and rec.team != team):
+        raise NotFoundError("Recommendation not found")
+    return rec
+
+
+def decide(db: Session, user: User, rec_id: int, body: Decision) -> RecommendationOut:
+    rec = _locked(db, user, rec_id)
+    if not _is_team_lead(user, rec.team):
+        raise PermissionDeniedError("Only the team lead of the owning team can approve or reject")
+    if rec.status != "pending":
+        raise ConflictError(f"This recommendation is already {rec.status}")
+    note = (body.note or "").strip() or None
+    action = (audit.RECOMMENDATION_APPROVED if body.decision == "approved"
+              else audit.RECOMMENDATION_REJECTED)
+    audit.record(db, user, action, "recommendation", str(rec.id), old_value={"status": rec.status},
+                 new_value={"status": body.decision}, note=note)
+    rec.status, rec.decided_by, rec.decided_at, rec.decision_note = (
+        body.decision, user.id, datetime.now(UTC), note)
+    db.commit()
+    return _load(db, user, rec.id)
+
+
+def execute(db: Session, user: User, rec_id: int) -> RecommendationOut:
+    """Simulated: records that the approved action was carried out. No cloud resource is touched."""
+    rec = _locked(db, user, rec_id)
+    if not _may_execute(user, rec.team):
+        raise PermissionDeniedError("You can't execute this recommendation")
+    if rec.status != "approved":
+        raise ConflictError("A team lead's approval is required before any action" if rec.status == "pending"
+                            else f"This recommendation is already {rec.status}")
+    audit.record(db, user, audit.RECOMMENDATION_EXECUTED, "recommendation", str(rec.id),
+                 old_value={"status": rec.status}, new_value={"status": "executed", "simulated": True})
+    rec.status, rec.executed_by, rec.executed_at = "executed", user.id, datetime.now(UTC)
+    db.commit()
+    return _load(db, user, rec.id)

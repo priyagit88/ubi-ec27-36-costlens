@@ -16,7 +16,7 @@ describe('AppHeader', () => {
     const menu = document.getElementById('mobile-menu')!
     expect(screen.getByRole('button', { name: 'Close menu' })).toHaveAttribute('aria-expanded', 'true')
     expect(within(menu).getAllByRole('link').map((l) => l.textContent)).toEqual(
-      ['Dashboard', 'Costs', 'Anomalies', 'Budgets', 'Data health', 'Account'])
+      ['Dashboard', 'Costs', 'Anomalies', 'Budgets', 'Data health', 'Assistant', 'Account'])
 
     await userEvent.click(within(menu).getByRole('link', { name: 'Anomalies' }))
     expect(screen.getByTestId('url')).toHaveTextContent('/anomalies')

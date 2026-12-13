@@ -95,15 +95,17 @@ export function DashboardPage() {
   const measure: Measure = filters.measure ?? 'billed'
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="app">
       <AppHeader />
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Cost overview</h1>
-          <p className="text-sm text-slate-500">
-            {seesAllTeams ? 'All teams, AWS and Azure' : `${user?.team_name} team, AWS and Azure`} ·{' '}
-            {measure === 'billed' ? 'billed cost' : 'effective cost (after negotiated discounts)'}
-          </p>
+      <main className="container page">
+        <div className="page-head">
+          <div className="page-head__title">
+            <h1>Cost overview</h1>
+            <p className="muted">
+              {seesAllTeams ? 'All teams, AWS and Azure' : `${user?.team_name} team, AWS and Azure`},{' '}
+              {measure === 'billed' ? 'billed cost' : 'effective cost (after negotiated discounts)'}
+            </p>
+          </div>
         </div>
 
         {options && (
@@ -118,7 +120,7 @@ export function DashboardPage() {
         {!data && loading && <Loading label="Loading costs…" />}
 
         {data && data.summary.days === 0 && (
-          <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          <section>
             <EmptyState message="No costs for these filters."
               hint={searchParams.size > 0 ? 'Try a wider date range or fewer filters.' : 'The pipeline has not loaded any cost data yet.'}
               action={searchParams.size > 0 && <ClearFiltersButton onClick={() => setSearchParams(new URLSearchParams())} />} />
@@ -127,19 +129,21 @@ export function DashboardPage() {
 
         {data && data.summary.days > 0 && (
           // While new data loads, keep the old charts visible but faded (no flashing empty state).
-          <div className={`space-y-6 transition-opacity ${loading ? 'opacity-50' : ''}`} aria-busy={loading}>
+          <div className={`stack ${loading ? 'stale' : ''}`} aria-busy={loading}>
             <KpiTiles summary={data.summary} />
-            <DailyCostChart items={data.daily} />
-            <div className="grid gap-6 lg:grid-cols-2">
-              {groupBy === 'team' ? (
-                <RankedBars title="Cost by team" subtitle="Untagged = resources without a team tag"
-                  items={data.byGroup} label={teamName} columnName="Team" />
-              ) : (
-                <RankedBars title="Cost by environment" subtitle="prod, staging and dev"
-                  items={data.byGroup} label={(k) => k} columnName="Environment" />
-              )}
-              <RankedBars title="Cost by service category" subtitle="Compute, database, storage, …"
-                items={data.byCategory} label={(k) => k} columnName="Category" />
+            <div className="dash">
+              <DailyCostChart items={data.daily} />
+              <div className="stack">
+                {groupBy === 'team' ? (
+                  <RankedBars title="Cost by team" subtitle="Untagged = resources without a team tag"
+                    items={data.byGroup} label={teamName} columnName="Team" />
+                ) : (
+                  <RankedBars title="Cost by environment" subtitle="prod, staging and dev"
+                    items={data.byGroup} label={(k) => k} columnName="Environment" />
+                )}
+                <RankedBars title="Cost by service category" subtitle="Compute, database, storage, …"
+                  items={data.byCategory} label={(k) => k} columnName="Category" />
+              </div>
             </div>
           </div>
         )}

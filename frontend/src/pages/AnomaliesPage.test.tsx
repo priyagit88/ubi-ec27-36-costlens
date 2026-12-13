@@ -8,6 +8,7 @@ import { AnomaliesPage } from './AnomaliesPage'
 function anomaliesApi() {
   return fakeApi((url, init) => {
     if (url.pathname === '/costs/filters') return OPTIONS
+    if (url.pathname === '/recommendations') return { items: [], total: 0, limit: 50, offset: 0 }
     if (url.pathname === '/anomalies') return ANOMALY_PAGE
     if (init?.method === 'PATCH') return { ...ANOMALY_DETAIL, status: 'acknowledged' }
     return ANOMALY_DETAIL
@@ -52,6 +53,7 @@ describe('AnomaliesPage', () => {
     fakeApi((url, init) => {
       if (url.pathname === '/anomalies') return ANOMALY_PAGE
       if (init?.method === 'PATCH') return { status: 403, body: { detail: 'Not your team' } }
+      if (url.pathname === '/recommendations') return { items: [], total: 0, limit: 50, offset: 0 }
       return url.pathname === '/costs/filters' ? OPTIONS : ANOMALY_DETAIL
     })
     renderAs(<AnomaliesPage />, { route: '/anomalies?id=anom-1' })

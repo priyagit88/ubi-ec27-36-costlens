@@ -6,12 +6,13 @@ import { dateTime, moneyCents, providerName, ROLE_LABELS, shortDate, teamName } 
 import { AnomalySeriesChart } from '../charts/AnomalySeriesChart'
 import { ErrorBox, Loading } from '../PageStates'
 import { SeverityBadge, StatusBadge } from './Badges'
+import { RecommendationSection } from './RecommendationSection'
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="mt-0.5 font-semibold text-slate-900">{value}</dd>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
   )
 }
@@ -26,17 +27,17 @@ function statusOf(value: Record<string, unknown> | null): string {
 // The anomaly's audit trail (decisions.md D-046): who changed the status, when, from what to what.
 function History({ entries }: { entries: AuditEntry[] }) {
   return (
-    <section className="border-t border-slate-100 pt-4" aria-label="Status history">
-      <h3 className="text-sm font-medium text-slate-700">History</h3>
+    <section aria-label="Status history">
+      <h3>History</h3>
       {entries.length === 0 ? (
-        <p className="mt-1 text-xs text-slate-500">No status changes yet.</p>
+        <p className="muted small">No status changes yet.</p>
       ) : (
-        <ol className="mt-2 space-y-2">
+        <ol>
           {entries.map((e) => (
-            <li key={e.id} className="text-xs text-slate-600">
-              <span className="font-medium text-slate-900">{statusOf(e.old_value)} → {statusOf(e.new_value)}</span>
-              {' '}by {e.user_name} ({ROLE_LABELS[e.user_role]}) · <time dateTime={e.created_at}>{dateTime(e.created_at)}</time>
-              {e.note && <p className="mt-0.5 text-slate-500">“{e.note}”</p>}
+            <li key={e.id} className="small">
+              <span className="strong">{statusOf(e.old_value)} → {statusOf(e.new_value)}</span>
+              {' '}by {e.user_name} ({ROLE_LABELS[e.user_role]}), <time dateTime={e.created_at}>{dateTime(e.created_at)}</time>
+              {e.note && <p className="muted">“{e.note}”</p>}
             </li>
           ))}
         </ol>
@@ -101,36 +102,34 @@ export function AnomalyDetailPanel({
   const error = loadError?.id === anomalyId ? loadError.message : null
 
   return (
-    <aside className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-label="Anomaly details">
-      <div className="flex items-start justify-between gap-3">
-        <h2 className="font-semibold text-slate-900">Anomaly details</h2>
-        <button type="button" onClick={onClose} className="text-sm text-slate-500 hover:text-slate-800">Close ✕</button>
+    <aside className="detail" aria-label="Anomaly details">
+      <div className="detail__head">
+        <h2>Anomaly details</h2>
+        <button type="button" onClick={onClose} className="btn">Close ✕</button>
       </div>
 
       {error && (
-        <div className="mt-4">
-          <ErrorBox title="Couldn't load this anomaly" message={error}
-            onRetry={() => { setLoadError(null); setAttempt((a) => a + 1) }} />
-        </div>
+        <ErrorBox title="Couldn't load this anomaly" message={error}
+          onRetry={() => { setLoadError(null); setAttempt((a) => a + 1) }} />
       )}
       {!shown && !error && <Loading />}
 
       {shown && (
-        <div className="mt-3 space-y-5">
+        <>
           <div>
-            <p className="text-sm text-slate-900">
+            <p className="strong">
               {teamName(shown.team)} · {shown.environment} · {shown.service_name}
             </p>
-            <p className="text-sm text-slate-500">
-              {providerName(shown.provider)} · {shortDate(shown.usage_date)} ({shown.day_type})
+            <p className="muted">
+              {providerName(shown.provider)}, {shortDate(shown.usage_date)} ({shown.day_type})
             </p>
-            <div className="mt-2 flex items-center gap-3">
+            <div className="detail__marks">
               <SeverityBadge severity={shown.severity} />
               <StatusBadge status={shown.status} />
             </div>
           </div>
 
-          <dl className="grid grid-cols-2 gap-3">
+          <dl className="detail__stats">
             <Stat label="Actual cost" value={moneyCents(shown.actual_cost)} />
             <Stat label="Expected cost" value={moneyCents(shown.expected_cost)} />
             <Stat label="Above expected"
@@ -139,40 +138,39 @@ export function AnomalyDetailPanel({
           </dl>
 
           <div>
-            <p className="mb-1 text-xs text-slate-500">Daily cost of this service, ±14 days (billed)</p>
+            <p className="muted small">Daily cost of this service, ±14 days (billed)</p>
             <AnomalySeriesChart series={shown.series} spikeDay={shown.usage_date}
               actual={shown.actual_cost} expected={shown.expected_cost} />
           </div>
 
+          <RecommendationSection key={shown.anomaly_id} anomalyId={shown.anomaly_id} canDraft={canEdit(shown.team)} />
+
           <History entries={shown.history} />
 
           {canEdit(shown.team) ? (
-            <form onSubmit={handleSave} className="space-y-3 border-t border-slate-100 pt-4">
-              <label className="block text-sm font-medium text-slate-700">
+            <form onSubmit={handleSave}>
+              <label className="field">
                 Status
-                <select value={status} onChange={(e) => setStatus(e.target.value as AnomalyStatus)}
-                  className="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+                <select value={status} onChange={(e) => setStatus(e.target.value as AnomalyStatus)} className="input">
                   <option value="open">Open</option>
                   <option value="acknowledged">Acknowledged</option>
                   <option value="resolved">Resolved</option>
                 </select>
               </label>
-              <label className="block text-sm font-medium text-slate-700">
-                Note <span className="font-normal text-slate-500">(optional, max 500)</span>
+              <label className="field">
+                <span>Note <span className="muted">(optional, max 500)</span></span>
                 <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2}
-                  className="mt-1 block w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
-                  placeholder="e.g. planned load test" />
+                  className="input" placeholder="e.g. planned load test" />
               </label>
-              {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
-              <button type="submit" disabled={saving}
-                className="rounded-lg bg-teal-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-60">
+              {saveError && <p role="alert" className="alert alert--start">{saveError}</p>}
+              <button type="submit" disabled={saving} className="btn btn--primary">
                 {saving ? 'Saving…' : 'Save status'}
               </button>
             </form>
           ) : (
-            <p className="border-t border-slate-100 pt-4 text-xs text-slate-500">Your role can view but not change anomalies.</p>
+            <p className="muted small">Your role can view but not change anomalies.</p>
           )}
-        </div>
+        </>
       )}
     </aside>
   )

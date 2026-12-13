@@ -60,8 +60,8 @@ function detailText(detail: unknown, status: number): string {
   return `API answered ${status}`
 }
 
-// fetch() + base URL + token + 5 s timeout + readable errors.
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+// fetch() + base URL + token + timeout (5 s unless the call says otherwise) + readable errors.
+async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 5000): Promise<T> {
   const headers = new Headers(init.headers)
   const token = tokenStore.get()
   if (token) headers.set('Authorization', `Bearer ${token}`)
@@ -74,10 +74,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...init,
       headers,
-      signal: AbortSignal.timeout(5000), // a hanging backend shows as an error instead of loading forever
+      signal: AbortSignal.timeout(timeoutMs), // a hanging backend shows as an error instead of loading forever
     })
   } catch (err) {
-    // No answer at all: backend down, network error or the 5 s timeout.
+    // No answer at all: backend down, network error or the timeout.
     const error = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
     log.error('api.unreachable', { method, path: logPath, error })
     throw err
@@ -357,3 +357,53 @@ export const fetchMe = () => request<User>('/auth/me')
 
 export const login = (email: string, password: string) =>
   request<LoginResponse>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
+
+// --- AI: policy assistant and recommendations --------------------------------------------------------
+// A local model on a CPU takes seconds to tens of seconds, so these calls wait much longer than others.
+const AI_TIMEOUT_MS = 180_000
+
+export type Citation = { doc_id: string; title: string; section: string; text: string }
+export type AssistantAnswer = { answered: boolean; answer: string; citations: Citation[] }
+
+export const askAssistant = (question: string) =>
+  request<AssistantAnswer>('/assistant/ask', { method: 'POST', body: JSON.stringify({ question }) }, AI_TIMEOUT_MS)
+
+export type RecommendationStatus = 'pending' | 'approved' | 'rejected' | 'executed'
+
+export type Recommendation = {
+  id: number
+  anomaly_id: string
+  team: string
+  resource_id: string | null
+  action: 'stop' | 'resize' | 'investigate'
+  current_size: string | null
+  target_size: string | null
+  estimated_savings: number
+  savings_period: 'month' | 'one-off'
+  savings_basis: string
+  explanation: string
+  status: RecommendationStatus
+  created_by: string
+  decided_by: string | null
+  decision_note: string | null
+  executed_by: string | null
+  can_decide: boolean // the server's answer for the logged-in user; it enforces the same rule
+  can_execute: boolean
+}
+
+// Newest first.
+export const fetchRecommendations = (anomalyId: string) =>
+  request<Page<Recommendation>>(`/recommendations${query({ anomaly_id: anomalyId })}`).then((page) => page.items)
+
+export const draftRecommendation = (anomalyId: string) =>
+  request<Recommendation>(`/anomalies/${encodeURIComponent(anomalyId)}/recommendation`, { method: 'POST' },
+    AI_TIMEOUT_MS)
+
+export const decideRecommendation = (id: number, decision: 'approved' | 'rejected', note: string) =>
+  request<Recommendation>(`/recommendations/${id}/decision`, {
+    method: 'POST',
+    body: JSON.stringify({ decision, note }),
+  })
+
+export const executeRecommendation = (id: number) =>
+  request<Recommendation>(`/recommendations/${id}/execute`, { method: 'POST' })

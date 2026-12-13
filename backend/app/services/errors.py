@@ -24,3 +24,11 @@ class NotFoundError(ServiceError):
 
 class InvalidRequestError(ServiceError):
     status_code = 422
+
+
+class ConflictError(ServiceError):
+    status_code = 409
+
+
+class AIUnavailableError(ServiceError):
+    status_code = 503

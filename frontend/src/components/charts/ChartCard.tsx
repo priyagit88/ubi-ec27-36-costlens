@@ -15,22 +15,17 @@ export function ChartCard({
 }) {
   const [showTable, setShowTable] = useState(false)
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="font-semibold text-slate-900">{title}</h2>
-          {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
+    <section className="panel">
+      <div className="panel__head">
+        <div className="panel__title">
+          <h2>{title}</h2>
+          {subtitle && <p className="muted small">{subtitle}</p>}
         </div>
-        <button
-          type="button"
-          onClick={() => setShowTable(!showTable)}
-          aria-pressed={showTable}
-          className="rounded-lg border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-100"
-        >
+        <button type="button" onClick={() => setShowTable(!showTable)} aria-pressed={showTable} className="btn">
           {showTable ? 'Chart' : 'Table'}
         </button>
       </div>
-      <div className="mt-4">{showTable ? <div className="max-h-80 overflow-auto">{table}</div> : children}</div>
+      {showTable ? <div className="scroll">{table}</div> : children}
     </section>
   )
 }
@@ -38,19 +33,19 @@ export function ChartCard({
 // Simple two-or-more column table used as the chart's table view.
 export function DataTable({ headers, rows }: { headers: string[]; rows: (string | number)[][] }) {
   return (
-    <table className="w-full text-sm">
-      <thead className="sticky top-0 bg-white text-left text-slate-500">
+    <table className="table table--narrow">
+      <thead>
         <tr>
           {headers.map((h, i) => (
-            <th key={h} className={`py-2 font-medium ${i > 0 ? 'text-right' : ''}`}>{h}</th>
+            <th key={h} className={i > 0 ? 'r' : undefined}>{h}</th>
           ))}
         </tr>
       </thead>
-      <tbody className="tabular-nums text-slate-800">
+      <tbody>
         {rows.map((row) => (
-          <tr key={String(row[0])} className="border-t border-slate-100">
+          <tr key={String(row[0])}>
             {row.map((cell, i) => (
-              <td key={i} className={`py-1.5 ${i > 0 ? 'text-right' : ''}`}>{cell}</td>
+              <td key={i} className={i > 0 ? 'r' : undefined}>{cell}</td>
             ))}
           </tr>
         ))}

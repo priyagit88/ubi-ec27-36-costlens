@@ -83,25 +83,27 @@ export function AnomaliesPage() {
   const hasFilters = Object.keys(filters).some((k) => k !== 'offset')
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="app">
       <AppHeader />
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Cost anomalies</h1>
-          <p className="text-sm text-slate-500">
-            Days where a service cost far more than its usual level (same weekday/weekend baseline, z ≥ 3 and ≥ 50% above
-            expected).
-          </p>
+      <main className="container page">
+        <div className="page-head">
+          <div className="page-head__title">
+            <h1>Cost anomalies</h1>
+            <p className="muted">
+              Days where a service cost far more than its usual level (same weekday/weekend baseline, z ≥ 3 and ≥ 50%
+              above expected).
+            </p>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="toolbar">
           <SearchBox label="Search" placeholder="Service, team, environment or ID" value={filters.q ?? ''}
             onSearch={(q) => setParam('q', q)} />
-          <label className="flex flex-col gap-1 text-xs font-medium text-slate-500">
+          <label className="field">
             From
             <input type="date" className={FIELD} value={filters.start ?? ''} onChange={(e) => setParam('start', e.target.value)} />
           </label>
-          <label className="flex flex-col gap-1 text-xs font-medium text-slate-500">
+          <label className="field">
             To
             <input type="date" className={FIELD} value={filters.end ?? ''} onChange={(e) => setParam('end', e.target.value)} />
           </label>
@@ -116,7 +118,7 @@ export function AnomaliesPage() {
               onChange={(v) => setParam('team', v)} />
           )}
           <button type="button" onClick={() => setSearchParams(new URLSearchParams())}
-            className="ml-auto text-sm text-teal-700 hover:underline">
+            className="link">
             Reset filters
           </button>
         </div>
@@ -125,12 +127,11 @@ export function AnomaliesPage() {
           <ErrorBox title="Couldn't load anomalies" message={error.message} onRetry={() => setVersion((v) => v + 1)} />
         )}
 
-        <div className={`grid gap-6 ${selectedId ? 'lg:grid-cols-[minmax(0,1fr)_420px]' : ''}`}>
+        <div className={`split ${selectedId ? 'split--open' : ''}`}>
           {!list && loading && <Loading label="Loading anomalies…" />}
-          {list && <section className={`min-w-0 self-start rounded-xl border border-slate-200 bg-white shadow-sm transition-opacity ${loading ? 'opacity-50' : ''}`}
-            aria-busy={loading}>
-            <p className="border-b border-slate-100 px-5 py-3 text-sm text-slate-600" aria-live="polite">
-              <span className="font-semibold text-slate-900">{list.page.total}</span> anomalies ·{' '}
+          {list && <section className={`panel ${loading ? 'stale' : ''}`} aria-busy={loading}>
+            <p className="table-meta" aria-live="polite">
+              <span className="strong">{list.page.total}</span> anomalies:{' '}
               {counts.open} open · {counts.acknowledged} acknowledged · {counts.resolved} resolved
             </p>
             {items.length === 0 ? (
@@ -138,38 +139,38 @@ export function AnomaliesPage() {
                 hint={hasFilters ? 'Try a wider date range or fewer filters.' : 'The detector has not flagged any cost spikes.'}
                 action={hasFilters && <ClearFiltersButton onClick={() => setSearchParams(new URLSearchParams())} />} />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[44rem] text-sm">
-                  <thead className="text-left text-xs text-slate-500">
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
                     <tr>
-                      <th className="px-5 py-2 font-medium">Date</th>
-                      <th className="px-2 py-2 font-medium">Team · env · service</th>
-                      <th className="px-2 py-2 font-medium">Provider</th>
-                      <th className="px-2 py-2 text-right font-medium">Actual</th>
-                      <th className="px-2 py-2 text-right font-medium">Expected</th>
-                      <th className="px-2 py-2 font-medium">Severity</th>
-                      <th className="px-5 py-2 font-medium">Status</th>
+                      <th className="pick">Date</th>
+                      <th>Team · env · service</th>
+                      <th>Provider</th>
+                      <th className="r">Actual</th>
+                      <th className="r">Expected</th>
+                      <th>Severity</th>
+                      <th>Status</th>
                     </tr>
                   </thead>
-                  <tbody className="tabular-nums">
+                  <tbody>
                     {items.map((a) => (
                       <tr key={a.anomaly_id} onClick={() => setParam('id', a.anomaly_id)}
-                        className={`cursor-pointer border-t border-slate-100 hover:bg-slate-50 ${a.anomaly_id === selectedId ? 'bg-teal-50 hover:bg-teal-50' : ''}`}>
-                        <td className="whitespace-nowrap px-5 py-2">
+                        className={`row--pick ${a.anomaly_id === selectedId ? 'row--selected' : ''}`}>
+                        <td className="nowrap">
                           {/* a real button so the row can be opened with the keyboard */}
-                          <button type="button" className="text-teal-700 hover:underline"
+                          <button type="button" className="link"
                             onClick={(e) => { e.stopPropagation(); setParam('id', a.anomaly_id) }}>
                             {shortDate(a.usage_date)}
                           </button>
                         </td>
-                        <td className="px-2 py-2 text-slate-800">
-                          {teamName(a.team)} · {a.environment} · <span className="text-slate-500">{a.service_name}</span>
+                        <td>
+                          {teamName(a.team)} · {a.environment} · <span className="muted">{a.service_name}</span>
                         </td>
-                        <td className="px-2 py-2 text-slate-600">{providerName(a.provider)}</td>
-                        <td className="px-2 py-2 text-right text-slate-900">{moneyCents(a.actual_cost)}</td>
-                        <td className="px-2 py-2 text-right text-slate-500">{moneyCents(a.expected_cost)}</td>
-                        <td className="px-2 py-2"><SeverityBadge severity={a.severity} /></td>
-                        <td className="px-5 py-2"><StatusBadge status={a.status} /></td>
+                        <td>{providerName(a.provider)}</td>
+                        <td className="r strong">{moneyCents(a.actual_cost)}</td>
+                        <td className="r muted">{moneyCents(a.expected_cost)}</td>
+                        <td><SeverityBadge severity={a.severity} /></td>
+                        <td><StatusBadge status={a.status} /></td>
                       </tr>
                     ))}
                   </tbody>
@@ -181,7 +182,7 @@ export function AnomaliesPage() {
           </section>}
 
           {selectedId && (
-            <div className="lg:sticky lg:top-6 lg:self-start">
+            <div className="drawer">
               <AnomalyDetailPanel anomalyId={selectedId} canEdit={canEdit}
                 onClose={() => setParam('id', null)} onSaved={() => setVersion((v) => v + 1)} />
             </div>

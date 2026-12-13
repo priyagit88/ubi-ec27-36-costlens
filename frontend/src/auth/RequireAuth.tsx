@@ -8,7 +8,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation()
 
   if (checking) {
-    return <p className="p-10 text-center text-slate-500">Checking your session…</p>
+    return <p className="empty muted">Checking your session…</p>
   }
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />

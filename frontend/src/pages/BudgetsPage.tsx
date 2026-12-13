@@ -55,31 +55,28 @@ export function BudgetsPage() {
   const notStarted = o ? o.days_with_data === 0 : false
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="app">
       <AppHeader />
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Budgets</h1>
-          <p className="text-sm text-slate-500">
-            {seesAllTeams ? 'All teams' : `${user?.team_name} team`} · billed cost against the monthly budget
-            {o?.as_of && <> · data through {shortDate(o.as_of)}</>}
-          </p>
-        </div>
-
-        {o && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
-            role="group" aria-label="Month">
-            <span className="px-2 text-xs font-medium text-slate-500">Month</span>
-            {o.months.map((m) => (
-              <button key={m} type="button" aria-pressed={m === o.month}
-                onClick={() => setSearchParams(new URLSearchParams({ month: m }))}
-                className={`rounded-lg px-3 py-1.5 text-sm ${m === o.month
-                  ? 'bg-teal-700 font-medium text-white' : 'text-slate-700 hover:bg-slate-100'}`}>
-                {monthName(m)}
-              </button>
-            ))}
+      <main className="container page">
+        <div className="page-head">
+          <div className="page-head__title">
+            <h1>Budgets</h1>
+            <p className="muted">
+              {seesAllTeams ? 'All teams' : `${user?.team_name} team`}, billed cost against the monthly budget
+              {o?.as_of && <>, data through {shortDate(o.as_of)}</>}
+            </p>
           </div>
-        )}
+          {o && (
+            <div className="segmented" role="group" aria-label="Month">
+              {o.months.map((m) => (
+                <button key={m} type="button" aria-pressed={m === o.month}
+                  onClick={() => setSearchParams(new URLSearchParams({ month: m }))}>
+                  {monthName(m)}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         {error && (error.key === requestKey || error.key === 'untagged') && (
           <ErrorBox title="Couldn't load budgets" message={error.message} onRetry={() => setAttempt((a) => a + 1)} />
@@ -88,29 +85,27 @@ export function BudgetsPage() {
         {!o && loading && <Loading label="Loading budgets…" />}
 
         {o && o.teams.length === 0 && (
-          <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          <section>
             <EmptyState message={`No budgets set for ${monthName(o.month)}.`}
               hint="Pick another month above." />
           </section>
         )}
 
         {o && o.teams.length > 0 && (
-          <div className={`space-y-6 transition-opacity ${loading ? 'opacity-50' : ''}`} aria-busy={loading}>
-            {/* The one hero number of this view: the month-end forecast (or the final actual). */}
-            <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-              <p className="text-sm text-slate-500">
-                {monthName(o.month)} · {monthOver ? 'final cost' : 'forecast for the month'}
+          <div className={`stack ${loading ? 'stale' : ''}`} aria-busy={loading}>
+            {/* The figure to check first: the month-end forecast (or the final actual). */}
+            <section className="forecast">
+              <p className="muted small">
+                {monthName(o.month)}, {monthOver ? 'final cost' : 'forecast for the month'}
               </p>
-              <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-2">
-                <span className="text-5xl font-semibold tracking-tight text-slate-900 tabular-nums">
-                  {money(o.forecast)}
-                </span>
-                <span className="text-slate-600 tabular-nums">
+              <div className="forecast__line">
+                <span className="forecast__figure">{money(o.forecast)}</span>
+                <span>
                   of {money(o.budget)} budget{o.forecast_pct !== null && <> · {percent(o.forecast_pct)}</>}
                 </span>
                 <BudgetStatusBadge status={o.status} />
               </div>
-              <p className="mt-3 text-sm text-slate-500">
+              <p className="muted small">
                 {monthOver && `All ${o.days_in_month} days have data.`}
                 {notStarted && `No data for this month yet: the whole month is forecast.`}
                 {!monthOver && !notStarted &&
@@ -120,13 +115,13 @@ export function BudgetsPage() {
             </section>
 
             {/* With one team in view (team lead / viewer) a one-row list would only repeat the hero. */}
-            {o.teams.length > 1 && <ChartCard title={`By team · ${monthName(o.month)}`}
+            {o.teams.length > 1 && <ChartCard title={`By team, ${monthName(o.month)}`}
               subtitle={seesAllTeams ? 'Most at risk first. Untagged cost has no budget (see below).' : undefined}
               table={<DataTable headers={['Team', 'Budget', 'Actual so far', 'Forecast', '% of budget', 'Status']}
                 rows={o.teams.map((t) => [teamName(t.team), money(t.budget), money(t.actual), money(t.forecast),
                   t.forecast_pct === null ? '–' : percent(t.forecast_pct), STATUS_WORD[t.status]])} />}>
               <MeterLegend showForecast={!monthOver} />
-              <div className="mt-2"><MeterList rows={teamRows} /></div>
+              <MeterList rows={teamRows} />
             </ChartCard>}
 
             <ChartCard title="Month by month"
@@ -135,31 +130,31 @@ export function BudgetsPage() {
                 rows={o.history.map((m) => [monthName(m.month), money(m.budget), money(m.actual),
                   m.complete ? '(final)' : money(m.forecast), STATUS_WORD[m.status]])} />}>
               <MeterLegend showForecast />
-              <div className="mt-2"><MeterList rows={monthRows} /></div>
+              <MeterList rows={monthRows} />
             </ChartCard>
           </div>
         )}
 
         {seesAllTeams && untagged && (
-          <section className="space-y-4">
+          <section className="stack">
             <div>
-              <h2 className="text-lg font-semibold text-slate-900">Untagged cost</h2>
-              <p className="text-sm text-slate-500">
+              <h2>Untagged cost</h2>
+              <p className="muted">
                 Resources without a team tag can't be charged back to a team.{' '}
-                <span className="font-medium text-slate-800 tabular-nums">
+                <span className="strong">
                   {money(untagged.untagged_cost)} = {(untagged.share * 100).toFixed(1)}% of all spend
                 </span>
-                {' '}({untagged.months.map((m) => `${monthName(m.month)} ${(m.share * 100).toFixed(1)}%`).join(' · ')}).
+                {' '}({untagged.months.map((m) => `${monthName(m.month)} ${(m.share * 100).toFixed(1)}%`).join(', ')}).
               </p>
             </div>
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="pair">
               <RankedBars title="Untagged cost by month" subtitle="Billed cost with no team tag"
                 items={untagged.months.map((m) => ({ key: monthName(m.month), split: null, cost: m.untagged_cost }))}
                 label={(k) => k} columnName="Month" />
               {/* Each service name belongs to one cloud only, so no provider suffix (keeps the labels short). */}
               <RankedBars title="Top untagged services" subtitle="Where to start tagging"
                 items={untagged.top_services.map((s) => ({ key: s.service_name, split: null, cost: s.cost }))}
-                label={(k) => k} columnName="Service" labelWidth={230} />
+                label={(k) => k} columnName="Service" />
             </div>
           </section>
         )}

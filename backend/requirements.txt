@@ -11,3 +11,5 @@ pyjwt==2.15.1
 python-multipart==0.0.34
 # FastAPI 0.165 breaks with opentelemetry-api 1.46.0 (get_logger signature changed), so stay on 1.45.x.
 opentelemetry-api==1.45.3
+# The Optimisation Agent's model/tool loop (ai/agent.py).
+langgraph==1.3.3

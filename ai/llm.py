@@ -72,11 +72,13 @@ class OllamaClient:
 
     # --- models --------------------------------------------------------------------------------------------
     def chat(self, messages: list[dict], tools: list[dict] | None = None,
-             temperature: float = 0.0) -> ChatReply:
+             temperature: float = 0.0, format: dict | None = None) -> ChatReply:
         """One chat turn. `tools` uses the OpenAI-style function schema Ollama accepts; the model may answer
         with text, with tool calls, or both. temperature 0 = the same question gives the same answer."""
         body: dict = {"model": self.chat_model, "messages": messages, "stream": False, "think": self.think,
                       "options": {"temperature": temperature}}
+        if format:
+            body["format"] = format       # a JSON schema the reply must follow
         if tools:
             body["tools"] = tools
         reply = self._request("POST", "/api/chat", body)

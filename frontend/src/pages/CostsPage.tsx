@@ -83,26 +83,28 @@ export function CostsPage() {
   const hasFilters = Object.keys(filters).some((k) => k !== 'sort' && k !== 'offset')
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="app">
       <AppHeader />
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Costs</h1>
-          <p className="text-sm text-slate-500">
-            Daily cost per team, environment and service from the Gold layer. Search, filter, sort and page through
-            every row.
-          </p>
+      <main className="container page">
+        <div className="page-head">
+          <div className="page-head__title">
+            <h1>Costs</h1>
+            <p className="muted">
+              Daily cost per team, environment and service from the Gold layer. Search, filter, sort and page through
+              every row.
+            </p>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="toolbar">
           <SearchBox label="Search" placeholder="Service, category, team or environment" value={filters.q ?? ''}
             onSearch={(q) => setParam('q', q)} />
-          <label className="flex flex-col gap-1 text-xs font-medium text-slate-500">
+          <label className="field">
             From
             <input type="date" className={FIELD} value={filters.start ?? ''} min={options?.first_day ?? undefined}
               max={options?.last_day ?? undefined} onChange={(e) => setParam('start', e.target.value)} />
           </label>
-          <label className="flex flex-col gap-1 text-xs font-medium text-slate-500">
+          <label className="field">
             To
             <input type="date" className={FIELD} value={filters.end ?? ''} min={options?.first_day ?? undefined}
               max={options?.last_day ?? undefined} onChange={(e) => setParam('end', e.target.value)} />
@@ -123,7 +125,7 @@ export function CostsPage() {
             options={Object.keys(SORTS)} format={(v) => SORTS[v as CostSort]}
             onChange={(v) => setParam('sort', v === 'date_desc' ? null : v)} />
           <button type="button" onClick={() => setSearchParams(new URLSearchParams())}
-            className="ml-auto text-sm text-teal-700 hover:underline">
+            className="link">
             Reset filters
           </button>
         </div>
@@ -134,42 +136,40 @@ export function CostsPage() {
 
         {!list && loading && <Loading label="Loading costs…" />}
 
-        {list && <section className={`rounded-xl border border-slate-200 bg-white shadow-sm transition-opacity ${loading ? 'opacity-50' : ''}`}
-          aria-busy={loading}>
-          <p className="border-b border-slate-100 px-5 py-3 text-sm text-slate-600" aria-live="polite">
-            <span className="text-lg font-semibold text-slate-900">{money(list.page.billed_total)}</span> billed
-            across <span className="font-semibold text-slate-900">{list.page.total.toLocaleString('en-US')}</span>{' '}
-            rows · {money(list.page.effective_total)} after discounts
+        {list && <section className={`panel ${loading ? 'stale' : ''}`} aria-busy={loading}>
+          <p className="table-meta" aria-live="polite">
+            <span className="total">{money(list.page.billed_total)}</span> billed
+            across <span className="strong">{list.page.total.toLocaleString('en-US')}</span>{' '}
+            rows, {money(list.page.effective_total)} after discounts
           </p>
           {items.length === 0 ? (
             <EmptyState message="No costs match these filters."
               hint={hasFilters ? 'Try a wider date range or fewer filters.' : 'The pipeline has not loaded any cost data yet.'}
               action={hasFilters && <ClearFiltersButton onClick={() => setSearchParams(new URLSearchParams())} />} />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[44rem] text-sm">
-                <thead className="text-left text-xs text-slate-500">
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
                   <tr>
-                    <th className="px-5 py-2 font-medium">Date</th>
-                    <th className="px-2 py-2 font-medium">Team · env</th>
-                    <th className="px-2 py-2 font-medium">Service</th>
-                    <th className="px-2 py-2 font-medium">Provider</th>
-                    <th className="px-2 py-2 text-right font-medium">Billed</th>
-                    <th className="px-5 py-2 text-right font-medium">Effective</th>
+                    <th>Date</th>
+                    <th>Team and environment</th>
+                    <th>Service</th>
+                    <th>Provider</th>
+                    <th className="r">Billed</th>
+                    <th className="r">Effective</th>
                   </tr>
                 </thead>
-                <tbody className="tabular-nums">
+                <tbody>
                   {items.map((r, i) => (
-                    <tr key={`${r.usage_date}-${r.provider}-${r.team}-${r.environment}-${r.service_name}-${i}`}
-                      className="border-t border-slate-100">
-                      <td className="whitespace-nowrap px-5 py-2 text-slate-800">{shortDate(r.usage_date)}</td>
-                      <td className="px-2 py-2 text-slate-800">{teamName(r.team)} · {r.environment}</td>
-                      <td className="px-2 py-2 text-slate-800">
-                        {r.service_name} <span className="text-slate-500">· {r.service_category}</span>
+                    <tr key={`${r.usage_date}-${r.provider}-${r.team}-${r.environment}-${r.service_name}-${i}`}>
+                      <td className="nowrap">{shortDate(r.usage_date)}</td>
+                      <td>{teamName(r.team)} · {r.environment}</td>
+                      <td>
+                        {r.service_name} <span className="muted">({r.service_category})</span>
                       </td>
-                      <td className="px-2 py-2 text-slate-600">{providerName(r.provider)}</td>
-                      <td className="px-2 py-2 text-right text-slate-900">{moneyCents(r.billed_cost)}</td>
-                      <td className="px-5 py-2 text-right text-slate-500">{moneyCents(r.effective_cost)}</td>
+                      <td>{providerName(r.provider)}</td>
+                      <td className="r">{moneyCents(r.billed_cost)}</td>
+                      <td className="r muted">{moneyCents(r.effective_cost)}</td>
                     </tr>
                   ))}
                 </tbody>

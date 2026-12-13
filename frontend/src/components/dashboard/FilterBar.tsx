@@ -1,7 +1,7 @@
 import type { CostFilters, FilterOptions, Measure } from '../../api'
 import { providerName, teamName } from '../../format'
 
-const FIELD = 'rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800'
+const FIELD = 'input'
 
 function Select({
   label,
@@ -17,7 +17,7 @@ function Select({
   onChange: (v: string) => void
 }) {
   return (
-    <label className="flex flex-col gap-1 text-xs font-medium text-slate-500">
+    <label className="field">
       {label}
       <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} className={FIELD}>
         <option value="">All</option>
@@ -45,14 +45,14 @@ export function FilterBar({
 }) {
   const measure: Measure = filters.measure ?? 'billed'
   return (
-    <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <label className="flex flex-col gap-1 text-xs font-medium text-slate-500">
+    <div className="toolbar">
+      <label className="field">
         From
         <input type="date" className={FIELD} value={filters.start ?? ''}
           min={options.first_day ?? undefined} max={filters.end ?? options.last_day ?? undefined}
           onChange={(e) => onChange('start', e.target.value)} />
       </label>
-      <label className="flex flex-col gap-1 text-xs font-medium text-slate-500">
+      <label className="field">
         To
         <input type="date" className={FIELD} value={filters.end ?? ''}
           min={filters.start ?? options.first_day ?? undefined} max={options.last_day ?? undefined}
@@ -69,20 +69,19 @@ export function FilterBar({
       <Select label="Category" value={filters.service_category} options={options.service_categories}
         onChange={(v) => onChange('service_category', v)} />
 
-      <div className="flex flex-col gap-1 text-xs font-medium text-slate-500">
+      <div className="field">
         Cost
-        <div className="flex overflow-hidden rounded-lg border border-slate-300" role="group" aria-label="Cost measure">
+        <div className="segmented" role="group" aria-label="Cost measure">
           {(['billed', 'effective'] as const).map((m) => (
             <button key={m} type="button" aria-pressed={measure === m}
-              onClick={() => onChange('measure', m === 'billed' ? '' : m)}
-              className={`px-3 py-1.5 text-sm ${measure === m ? 'bg-teal-700 text-white' : 'bg-white text-slate-700 hover:bg-slate-100'}`}>
+              onClick={() => onChange('measure', m === 'billed' ? '' : m)}>
               {m === 'billed' ? 'Billed' : 'Effective'}
             </button>
           ))}
         </div>
       </div>
 
-      <button type="button" onClick={onReset} className="ml-auto text-sm text-teal-700 hover:underline">
+      <button type="button" onClick={onReset} className="link">
         Reset filters
       </button>
     </div>

@@ -23,12 +23,12 @@ const checkName = (name: string) =>
 
 const seconds = (s: number | null) => (s === null ? '–' : `${Math.round(s)} s`)
 
-function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
+function Fact({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <p className="text-sm text-slate-500">{label}</p>
-      <p className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">{value}</p>
-      {note && <p className="mt-0.5 text-xs text-slate-500">{note}</p>}
+    <div className="fact">
+      <dt>{label}</dt>
+      <dd className="fact__value">{value}</dd>
+      {note && <dd className="fact__note">{note}</dd>}
     </div>
   )
 }
@@ -61,14 +61,16 @@ export function DataHealthPage() {
   const latestFailed = h?.latest_run?.status === 'failed'
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="app">
       <AppHeader />
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Data health</h1>
-          <p className="text-sm text-slate-500">
-            Where the numbers come from and whether they passed their checks. Runs are started outside the app.
-          </p>
+      <main className="container page">
+        <div className="page-head">
+          <div className="page-head__title">
+            <h1>Data health</h1>
+            <p className="muted">
+              Where the numbers come from and whether they passed their checks. Runs are started outside the app.
+            </p>
+          </div>
         </div>
 
         {error && (
@@ -79,7 +81,7 @@ export function DataHealthPage() {
         {h && data && (
           <>
             {latestFailed && h.latest_run && (
-              <div role="alert" className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+              <div role="alert" className="alert alert--start">
                 <RunStatusBadge status="failed" />
                 <span>
                   The latest run ({dateTime(h.latest_run.started_at)}) failed, so the data below is from the last
@@ -88,54 +90,56 @@ export function DataHealthPage() {
               </div>
             )}
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Tile label="Data through" value={h.data_last_day ? shortDate(h.data_last_day) : 'No data'}
+            <dl className="facts">
+              <Fact label="Data through" value={h.data_last_day ? shortDate(h.data_last_day) : 'No data'}
                 note={h.data_first_day ? `from ${shortDate(h.data_first_day)}` : undefined} />
-              <Tile label="Last successful run"
+              <Fact label="Last successful run"
                 value={h.last_success ? dateTime(h.last_success.started_at) : 'None yet'}
                 note={h.last_success
-                  ? `took ${seconds(h.last_success.duration_seconds)} · ${h.last_success.providers.map(providerName).join(' + ')}`
+                  ? `took ${seconds(h.last_success.duration_seconds)}, ${h.last_success.providers.map(providerName).join(' + ')}`
                   : undefined} />
-              <Tile label="Data quality checks" value={`${h.dq.passed} of ${h.dq.total} passed`}
-                note={`${h.dq.warnings} warning(s) · ${h.dq.failed} failed`} />
-              <Tile label="Anomaly detector"
+              <Fact label="Data quality checks" value={`${h.dq.passed} of ${h.dq.total} passed`}
+                note={`${h.dq.warnings} warning(s), ${h.dq.failed} failed`} />
+              <Fact label="Anomaly detector"
                 value={h.detector ? `${percent(h.detector.recall)} recall · ${percent(h.detector.precision)} precision` : 'Not evaluated'}
                 note={h.detector
                   ? `caught ${h.detector.caught} of ${h.detector.planted} anomalies planted in the test data`
                   : undefined} />
-            </div>
+            </dl>
 
-            <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-              <div className="border-b border-slate-100 px-5 py-4">
-                <h2 className="font-semibold text-slate-900">Data quality checks</h2>
-                <p className="text-sm text-slate-500">
-                  Latest result per check and provider{h.dq.run_at && <> · checked {dateTime(h.dq.run_at)}</>}.
-                  An error-level failure stops the pipeline; a warning is reported only.
-                </p>
+            <section className="panel">
+              <div className="panel__head">
+                <div className="panel__title">
+                  <h2>Data quality checks</h2>
+                  <p className="muted small">
+                    Latest result per check and provider{h.dq.run_at && <>, checked {dateTime(h.dq.run_at)}</>}.
+                    An error-level failure stops the pipeline; a warning is reported only.
+                  </p>
+                </div>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[44rem] text-sm">
-                  <thead className="text-left text-xs text-slate-500">
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
                     <tr>
-                      <th className="px-5 py-2 font-medium">Check</th>
-                      <th className="px-2 py-2 font-medium">Provider</th>
-                      <th className="px-2 py-2 font-medium">Level</th>
-                      <th className="px-2 py-2 font-medium">Result</th>
-                      <th className="px-2 py-2 text-right font-medium">Rows failing</th>
-                      <th className="px-5 py-2 font-medium">Details</th>
+                      <th>Check</th>
+                      <th>Provider</th>
+                      <th>Level</th>
+                      <th>Result</th>
+                      <th className="r">Rows failing</th>
+                      <th>Details</th>
                     </tr>
                   </thead>
-                  <tbody className="tabular-nums">
+                  <tbody>
                     {data.checks.map((c) => (
-                      <tr key={`${c.provider}-${c.check_name}`} className="border-t border-slate-100">
-                        <td className="whitespace-nowrap px-5 py-2 text-slate-800">{checkName(c.check_name)}</td>
-                        <td className="px-2 py-2 text-slate-600">{providerName(c.provider)}</td>
-                        <td className="px-2 py-2 text-slate-600">{c.severity === 'error' ? 'Error' : 'Warning'}</td>
-                        <td className="px-2 py-2"><DqStatusBadge status={c.status} /></td>
-                        <td className="whitespace-nowrap px-2 py-2 text-right text-slate-600">
+                      <tr key={`${c.provider}-${c.check_name}`}>
+                        <td className="nowrap">{checkName(c.check_name)}</td>
+                        <td>{providerName(c.provider)}</td>
+                        <td>{c.severity === 'error' ? 'Error' : 'Warning'}</td>
+                        <td><DqStatusBadge status={c.status} /></td>
+                        <td className="r">
                           {c.failed_rows.toLocaleString('en-US')} of {c.total_rows.toLocaleString('en-US')}
                         </td>
-                        <td className="px-5 py-2 text-slate-500">{c.details}</td>
+                        <td className="muted">{c.details}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -146,31 +150,34 @@ export function DataHealthPage() {
               </div>
             </section>
 
-            <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-              <div className="border-b border-slate-100 px-5 py-4">
-                <h2 className="font-semibold text-slate-900">Pipeline runs</h2>
-                <p className="text-sm text-slate-500">
-                  Newest first. generate → bronze → silver → quality → gold → anomalies → evaluate → publish.
-                  Click a run to see its stages.
-                </p>
+            <section className="panel">
+              <div className="panel__head">
+                <div className="panel__title">
+                  <h2>Pipeline runs</h2>
+                  <p className="muted small">
+                    Newest first. generate → bronze → silver → quality → gold → anomalies → evaluate → publish.
+                    Click a run to see its stages.
+                  </p>
+                </div>
               </div>
-              <ul className="divide-y divide-slate-100">
+              <ul className="runs">
                 {data.runs.map((r) => {
                   const open = r.run_id === shownRun
                   return (
                     <li key={r.run_id}>
                       <button type="button" aria-expanded={open} onClick={() => setOpenRun(open ? '' : r.run_id)}
-                        className={`grid w-full gap-x-4 gap-y-1 px-5 py-3 text-left text-sm hover:bg-slate-50 sm:grid-cols-[7.5rem_8rem_5rem_minmax(0,1fr)_1rem] sm:items-center ${open ? 'bg-slate-50' : ''}`}>
+                        className="run">
                         <RunStatusBadge status={r.status} />
-                        <span className="tabular-nums text-slate-800">{dateTime(r.started_at)}</span>
-                        <span className="tabular-nums text-slate-600">{seconds(r.duration_seconds)}</span>
-                        <span className="truncate text-slate-500">
-                          {r.providers.map(providerName).join(' + ')} · {r.generate ? 'new data generated' : 'existing data'}
-                          {' · '}<span className="font-mono text-xs">{r.run_id}</span>
+                        <span>{dateTime(r.started_at)}</span>
+                        <span>{seconds(r.duration_seconds)}</span>
+                        <span className="run__what">
+                          <span>{r.providers.map(providerName).join(' + ')}</span>
+                          <span>{r.generate ? 'new data generated' : 'existing data'}</span>
+                          <span className="mono">{r.run_id}</span>
                         </span>
-                        <span aria-hidden="true" className="text-slate-400">{open ? '▴' : '▾'}</span>
+                        <span aria-hidden="true" className="muted">{open ? '▴' : '▾'}</span>
                       </button>
-                      {open && <div className="px-5 pb-4"><StageList run={r} /></div>}
+                      {open && <StageList run={r} />}
                     </li>
                   )
                 })}

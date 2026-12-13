@@ -98,7 +98,8 @@ def api():
         seed(session, "pw")
         session.execute(DailyTeamCost.__table__.insert(), ROWS)
         session.commit()
-        users = {u.role: u for u in session.scalars(select(User))}
+        users = {u.role: u for u in session.scalars(select(User))
+                 if u.role != "team_lead" or u.team_id == "payments"}
 
     def test_db():
         with Session(engine) as session:

@@ -19,7 +19,7 @@ htmlcov/
 node_modules/
 frontend/dist/
 frontend/coverage/
-
+.hallmark
 # Generated data (commit only data/sample/)
 data/*
 !data/sample/

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 // Shared pieces of the list pages (Costs, Anomalies; decisions.md D-047): dropdown filter, search box, pager.
 
-export const FIELD = 'rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800'
+export const FIELD = 'input'
 
 export function FilterSelect({ label, value, options, format, onChange, allLabel = 'All' }: {
   label: string
@@ -13,7 +13,7 @@ export function FilterSelect({ label, value, options, format, onChange, allLabel
   allLabel?: string
 }) {
   return (
-    <label className="flex flex-col gap-1 text-xs font-medium text-slate-500">
+    <label className="field">
       {label}
       <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} className={FIELD}>
         {allLabel && <option value="">{allLabel}</option>}
@@ -51,7 +51,7 @@ export function SearchBox({ label, placeholder, value, onSearch }: {
   }, [draft])
 
   return (
-    <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs font-medium text-slate-500">
+    <label className="field field--search">
       {label}
       <input type="search" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={placeholder}
         maxLength={100} className={FIELD} />
@@ -68,13 +68,13 @@ export function Pager({ total, limit, offset, onOffset }: {
 }) {
   if (total <= limit && offset === 0) return null
   const last = Math.min(offset + limit, total)
-  const button = 'rounded-lg border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent'
+  const button = 'btn'
   return (
-    <nav aria-label="Pages" className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-sm text-slate-600">
-      <span className="tabular-nums">
+    <nav aria-label="Pages" className="pager">
+      <span>
         Showing {total === 0 ? 0 : offset + 1}–{last} of {total.toLocaleString('en-US')}
       </span>
-      <span className="flex gap-2">
+      <span>
         <button type="button" className={button} disabled={offset === 0}
           onClick={() => onOffset(Math.max(0, offset - limit))}>← Previous</button>
         <button type="button" className={button} disabled={last >= total}

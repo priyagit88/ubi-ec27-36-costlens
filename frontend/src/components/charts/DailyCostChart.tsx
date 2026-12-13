@@ -10,7 +10,7 @@ import {
 } from 'recharts'
 import type { BreakdownItem } from '../../api'
 import { money, moneyCompact, providerName, shortDate } from '../../format'
-import { AXIS_TICK, INK, SERIES_COLORS } from './chartTheme'
+import { AXIS_TICK, INK, SERIES_COLORS, TOOLTIP_STYLE } from './chartTheme'
 import { ChartCard, DataTable } from './ChartCard'
 import { niceTicks } from './scale'
 
@@ -65,9 +65,9 @@ export function DailyCostChart({ items }: { items: BreakdownItem[] }) {
   return (
     <ChartCard title="Daily cost" subtitle="Cost per day, by cloud provider" table={table}>
       {rows.length === 0 ? (
-        <p className="py-16 text-center text-sm text-slate-500">No costs match these filters.</p>
+        <p className="empty muted">No costs match these filters.</p>
       ) : (
-        <div className="h-72">
+        <div className="chart">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={rows} margin={{ top: 8, right: endLabelsFit ? 96 : 16, bottom: 0, left: 8 }}>
               <CartesianGrid stroke={INK.grid} vertical={false} />
@@ -84,8 +84,9 @@ export function DailyCostChart({ items }: { items: BreakdownItem[] }) {
                 formatter={(value, name) => [money(Number(value)), providerName(String(name))]}
                 labelFormatter={(day) => shortDate(String(day))}
                 cursor={{ stroke: INK.axis }}
+                contentStyle={TOOLTIP_STYLE}
               />
-              <Legend formatter={(name) => <span style={{ color: INK.secondary }}>{providerName(String(name))}</span>} />
+              <Legend verticalAlign="top" align="left" height={28} formatter={(name) => <span style={{ color: INK.secondary }}>{providerName(String(name))}</span>} />
               {providers.map((provider) => (
                 <Line
                   key={provider}
@@ -93,7 +94,7 @@ export function DailyCostChart({ items }: { items: BreakdownItem[] }) {
                   stroke={SERIES_COLORS[provider] ?? INK.secondary}
                   strokeWidth={2}
                   dot={false}
-                  activeDot={{ r: 5, stroke: '#ffffff', strokeWidth: 2 }}
+                  activeDot={{ r: 5, stroke: INK.surface, strokeWidth: 2 }}
                   isAnimationActive={false}
                   label={endLabelsFit ? <EndLabel last={last} name={providerName(provider)} /> : false}
                 />
