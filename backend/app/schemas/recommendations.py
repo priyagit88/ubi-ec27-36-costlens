@@ -43,3 +43,27 @@ class RecommendationOut(BaseModel):
     executed_at: datetime | None
     can_decide: bool        # whether the logged-in user may approve/reject it now
     can_execute: bool
+
+
+class SavingsFigure(BaseModel):
+    """Estimated savings of a group of recommendations. Monthly and one-off amounts are kept apart: dollars
+    per month and a one-time dollar amount can't be added up."""
+    count: int
+    monthly: float      # stop / resize: saved every month
+    one_off: float      # investigate: a one-time amount (the spike avoided)
+
+
+class TeamSavings(BaseModel):
+    team: str
+    realised: SavingsFigure
+    approved: SavingsFigure
+    pending: SavingsFigure
+
+
+class SavingsSummary(BaseModel):
+    """Step 6 of the PDF's workflow, "savings tracked". realised = executed (the simulated action ran),
+    approved = waiting to run, pending = waiting for the team lead. Rejected ones don't count."""
+    realised: SavingsFigure
+    approved: SavingsFigure
+    pending: SavingsFigure
+    by_team: list[TeamSavings]

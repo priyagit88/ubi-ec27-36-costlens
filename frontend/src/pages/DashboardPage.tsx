@@ -17,6 +17,7 @@ import { DailyCostChart } from '../components/charts/DailyCostChart'
 import { RankedBars } from '../components/charts/RankedBars'
 import { FilterBar } from '../components/dashboard/FilterBar'
 import { KpiTiles } from '../components/dashboard/KpiTiles'
+import { SavingsPanel } from '../components/dashboard/SavingsPanel'
 import { ClearFiltersButton, EmptyState, ErrorBox, Loading } from '../components/PageStates'
 import { teamName } from '../format'
 
@@ -147,6 +148,8 @@ export function DashboardPage() {
             </div>
           </div>
         )}
+
+        <SavingsPanel showTeams={seesAllTeams} />
       </main>
     </div>
   )

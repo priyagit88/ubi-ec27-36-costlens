@@ -20,7 +20,7 @@ from app.auth import create_access_token
 from app.core.llm import get_llm
 from app.db import get_db
 from app.main import app
-from app.models import BillingFocus, CostAnomaly, PolicyChunk, ResourceUsage, User
+from app.models import BillingFocus, CostAnomaly, PolicyChunk, Recommendation, ResourceUsage, User
 from app.seed import seed
 from app.services import agent_tools, policy
 from tests.ai.fakes import FakeLLM, json_reply
@@ -206,6 +206,42 @@ def test_a_rejected_recommendation_cannot_run_and_can_be_redrafted(env):
     assert rejected["status"] == "rejected" and rejected["decision_note"] == "planned load test"
     assert call("lead.payments", "POST", f"/recommendations/{rec}/execute").status_code == 409
     assert call("lead.payments", "POST", DRAFT).json()["id"] != rec
+
+
+def test_savings_are_tracked_by_status_and_team(env):
+    call, _, engine = env
+    empty = call("finops", "GET", "/recommendations/savings").json()
+    assert empty["realised"] == {"count": 0, "monthly": 0.0, "one_off": 0.0} and empty["by_team"] == []
+
+    rec = call("finops", "POST", DRAFT).json()                       # idle resource -> stop, per month
+    assert rec["savings_period"] == "month"
+    monthly = rec["estimated_savings"]
+    pending = call("finops", "GET", "/recommendations/savings").json()
+    assert pending["pending"] == {"count": 1, "monthly": monthly, "one_off": 0.0}
+
+    with Session(engine) as session:                                 # two more, written directly
+        lead = session.scalar(select(User).where(User.email.like("lead.payments%")))
+        base = {"team": "payments", "provider": "aws", "service_name": "Amazon S3", "action": "investigate",
+                "estimated_savings": Decimal("12.50"), "savings_period": "one-off", "savings_basis": "spike",
+                "explanation": "x", "evidence": {}, "created_by": lead.id}
+        session.add_all([
+            Recommendation(anomaly_id="anom-old-1", status="rejected", decided_by=lead.id, **base),
+            Recommendation(anomaly_id="anom-old-2", status="executed", decided_by=lead.id, **base),
+        ])
+        session.commit()
+
+    call("lead.payments", "POST", f"/recommendations/{rec['id']}/approve")
+    body = call("finops", "GET", "/recommendations/savings").json()
+    assert body["pending"]["count"] == 0
+    assert body["approved"] == {"count": 1, "monthly": monthly, "one_off": 0.0}
+    assert body["realised"] == {"count": 1, "monthly": 0.0, "one_off": 12.5}   # the rejected one: left out
+
+    call("lead.payments", "POST", f"/recommendations/{rec['id']}/execute")
+    body = call("lead.payments", "GET", "/recommendations/savings").json()
+    assert body["realised"] == {"count": 2, "monthly": monthly, "one_off": 12.5}
+    assert [t["team"] for t in body["by_team"]] == ["payments"]
+    assert call("lead.checkout", "GET", "/recommendations/savings").json()["realised"]["count"] == 0
+    assert TestClient(app).get("/recommendations/savings").status_code == 401
 
 
 def test_the_database_refuses_an_executed_row_nobody_approved(env):

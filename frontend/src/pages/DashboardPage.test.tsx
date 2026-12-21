@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { CostSummary } from '../api'
-import { OPTIONS, SUMMARY } from '../test/fixtures'
+import { NO_SAVINGS, OPTIONS, SUMMARY } from '../test/fixtures'
 import { fakeApi, PAYMENTS_LEAD, renderAs } from '../test/helpers'
 import { DashboardPage } from './DashboardPage'
 
@@ -11,6 +11,7 @@ function dashboardApi(summary: CostSummary = SUMMARY) {
   return fakeApi((url) => {
     if (url.pathname === '/costs/filters') return OPTIONS
     if (url.pathname === '/costs/summary') return summary
+    if (url.pathname === '/recommendations/savings') return NO_SAVINGS
     const groupBy = url.searchParams.get('group_by')
     if (groupBy === 'day') return { items: [{ key: '2026-11-29', split: 'aws', cost: 1300 }] }
     if (groupBy === 'service_category') return { items: [{ key: 'Compute', split: null, cost: 90000 }] }
@@ -23,7 +24,7 @@ describe('DashboardPage', () => {
     dashboardApi()
     renderAs(<DashboardPage />)
 
-    expect(screen.getByRole('status')).toHaveTextContent('Loading costs…')
+    expect(screen.getByText('Loading costs…')).toBeInTheDocument()
     expect(await screen.findByText('$249,470')).toBeInTheDocument()
     expect(screen.getByText('Sep 1 – Nov 29 · 90 days')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Cost by team' })).toBeInTheDocument()
@@ -73,6 +74,7 @@ describe('DashboardPage', () => {
       }
       if (url.pathname === '/costs/filters') return OPTIONS
       if (url.pathname === '/costs/summary') return SUMMARY
+      if (url.pathname === '/recommendations/savings') return NO_SAVINGS
       return { items: [] }
     })
     renderAs(<DashboardPage />)

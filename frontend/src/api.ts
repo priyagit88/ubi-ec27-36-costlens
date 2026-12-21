@@ -412,5 +412,16 @@ export const decideRecommendation = (id: number, decision: 'approved' | 'rejecte
     body: JSON.stringify({ note }),
   })
 
+// Savings tracked (PDF workflow step 6). Monthly and one-off amounts are separate on purpose.
+export type SavingsFigure = { count: number; monthly: number; one_off: number }
+export type SavingsSummary = {
+  realised: SavingsFigure // executed
+  approved: SavingsFigure // approved, waiting to run
+  pending: SavingsFigure // waiting for the team lead
+  by_team: { team: string; realised: SavingsFigure; approved: SavingsFigure; pending: SavingsFigure }[]
+}
+
+export const fetchSavings = () => request<SavingsSummary>('/recommendations/savings')
+
 export const executeRecommendation = (id: number) =>
   request<Recommendation>(`/recommendations/${id}/execute`, { method: 'POST' })
