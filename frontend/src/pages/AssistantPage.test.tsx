@@ -4,6 +4,11 @@ import { describe, expect, it } from 'vitest'
 import { fakeApi, renderAs } from '../test/helpers'
 import { AssistantPage } from './AssistantPage'
 
+const TOPICS = [
+  { id: 'budgets', title: 'Budget and Forecast Policy' },
+  { id: 'tagging', title: 'Resource Tagging Policy' },
+]
+
 const ANSWER = {
   answered: true,
   answer: 'The team lead approves.',
@@ -12,7 +17,7 @@ const ANSWER = {
 
 describe('AssistantPage', () => {
   it('shows the answer with the policy section it cites', async () => {
-    const api = fakeApi(() => ANSWER)
+    const api = fakeApi((url) => (url.pathname.endsWith('/topics') ? TOPICS : ANSWER))
     renderAs(<AssistantPage />, { route: '/assistant' })
     await userEvent.type(screen.getByRole('textbox', { name: 'Question' }), 'Who approves?')
     await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
@@ -20,18 +25,44 @@ describe('AssistantPage', () => {
     const answer = await screen.findByRole('region', { name: 'Answer' })
     expect(within(answer).getByText('The team lead approves.')).toBeInTheDocument()
     expect(within(answer).getByText('Change Approval Policy: Who approves')).toBeInTheDocument()
-    expect(JSON.parse(String(api.mock.calls[0][1]!.body))).toEqual({ question: 'Who approves?' })
+    const ask = api.mock.calls.find(([input]) => String(input).endsWith('/chat'))!
+    expect(JSON.parse(String(ask[1]!.body))).toEqual({ question: 'Who approves?' })   // no topic = all policies
+  })
+
+  it('limits the search to the chosen policy document', async () => {
+    const api = fakeApi((url) => (url.pathname.endsWith('/topics') ? TOPICS : ANSWER))
+    renderAs(<AssistantPage />, { route: '/assistant' })
+    const policy = screen.getByRole('combobox', { name: 'Policy' })
+    expect(await screen.findByRole('option', { name: 'Budget and Forecast Policy' })).toBeInTheDocument()
+    expect(policy).toHaveValue('')                                    // "All policies" by default
+
+    await userEvent.selectOptions(policy, 'budgets')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Question' }), 'What if we overspend?')
+    await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
+    await screen.findByRole('region', { name: 'Answer' })
+    const ask = api.mock.calls.find(([input]) => String(input).endsWith('/chat'))!
+    expect(JSON.parse(String(ask[1]!.body))).toEqual({ question: 'What if we overspend?', topic: 'budgets' })
+  })
+
+  it('still works with all policies when the topic list cannot be loaded', async () => {
+    fakeApi((url) => (url.pathname.endsWith('/topics') ? { status: 500, body: { detail: 'boom' } } : ANSWER))
+    renderAs(<AssistantPage />, { route: '/assistant' })
+    await userEvent.type(screen.getByRole('textbox', { name: 'Question' }), 'Who approves?')
+    await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
+    expect(await screen.findByText('The team lead approves.')).toBeInTheDocument()
+    expect(screen.getAllByRole('option')).toHaveLength(1)               // only "All policies"
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('shows a refusal without sources, and the error when the model is unavailable', async () => {
     let down = false
-    fakeApi(() => (down
+    fakeApi((url) => (url.pathname.endsWith('/topics') ? TOPICS : down
       ? { status: 503, body: { detail: 'The AI model is unavailable' } }
-      : { answered: false, answer: "The policy documents don't cover this question.", citations: [] }))
+      : { answered: false, answer: 'Not found in the available sources.', citations: [] }))
     renderAs(<AssistantPage />, { route: '/assistant' })
 
     await userEvent.click(screen.getByRole('button', { name: 'Who has to approve stopping a resource?' }))
-    expect(await screen.findByText("The policy documents don't cover this question.")).toBeInTheDocument()
+    expect(await screen.findByText('Not found in the available sources.')).toBeInTheDocument()
     expect(screen.queryByText('Sources')).not.toBeInTheDocument()
 
     down = true

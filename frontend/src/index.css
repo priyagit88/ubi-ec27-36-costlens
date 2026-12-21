@@ -230,6 +230,7 @@ textarea.input { padding-block: var(--space-2xs); resize: vertical; }
 @media (max-width: 40rem) {
   .input { font-size: var(--text-md); }
   .toolbar .field { flex: 1 1 8rem; }
+  .toolbar .field--search { flex-basis: 100%; }   /* text to type gets its own full-width row */
   .fact { border-left: 0; padding-inline: 0; }
 }
 .ranked__bar { display: block; }

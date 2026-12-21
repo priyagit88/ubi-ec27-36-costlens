@@ -13,8 +13,8 @@ class RecommendationFilters(PageParams):
     anomaly_id: str | None = None
 
 
-class Decision(BaseModel):
-    decision: Literal["approved", "rejected"]
+class DecisionNote(BaseModel):
+    """Optional body of approve / reject: why (stored in the recommendation and the audit log)."""
     note: str | None = Field(default=None, max_length=500)
 
 

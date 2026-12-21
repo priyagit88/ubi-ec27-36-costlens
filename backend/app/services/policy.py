@@ -4,11 +4,11 @@ from sqlalchemy import Float, delete, func, select
 from sqlalchemy.orm import Session
 
 from ai.llm import LLMError, OllamaClient
-from ai.policy import corpus_hash, load_chunks
+from ai.policy import corpus_hash, load_chunks, topics
 from ai.rag import TOP_K, Answer, Hit, answer_question, query_text
 from app.models import PolicyChunk
-from app.schemas.assistant import AssistantAnswer, Citation
-from app.services.errors import AIUnavailableError
+from app.schemas.assistant import AssistantAnswer, Citation, Topic
+from app.services.errors import AIUnavailableError, InvalidRequestError
 
 _INDEX_LOCK = 720_052       # any fixed number: two requests must not rebuild the index at once
 
@@ -35,22 +35,33 @@ def ensure_index(db: Session, llm: OllamaClient) -> None:
     db.commit()
 
 
-def search(db: Session, llm: OllamaClient, question: str, limit: int = TOP_K) -> list[Hit]:
-    """The sections closest in meaning to the question (pgvector cosine distance)."""
+def list_topics() -> list[Topic]:
+    return [Topic(id=doc_id, title=title) for doc_id, title in topics(load_chunks()).items()]
+
+
+def search(db: Session, llm: OllamaClient, question: str, limit: int = TOP_K,
+           only: list[str] | None = None) -> list[Hit]:
+    """The sections closest in meaning to the question (pgvector cosine distance).
+    `only`: metadata filter, a list of policy documents (doc_id) to search in; None searches all."""
     ensure_index(db, llm)
     vector = llm.embed([query_text(question)])[0]
     distance = PolicyChunk.embedding.op("<=>", return_type=Float)(vector).label("distance")
-    rows = db.execute(select(PolicyChunk, distance).order_by(distance, PolicyChunk.id).limit(limit))
+    query = select(PolicyChunk, distance)
+    if only:
+        query = query.where(PolicyChunk.doc_id.in_(only))
+    rows = db.execute(query.order_by(distance, PolicyChunk.id).limit(limit))
     return [Hit(c.doc_id, c.doc_title, c.section, c.content, 1 - float(d)) for c, d in rows]
 
 
-def answer(db: Session, llm: OllamaClient, question: str) -> Answer:
-    return answer_question(llm, question, search(db, llm, question))
+def answer(db: Session, llm: OllamaClient, question: str, topic: str | None = None) -> Answer:
+    return answer_question(llm, question, search(db, llm, question, only=[topic] if topic else None))
 
 
-def ask(db: Session, llm: OllamaClient, question: str) -> AssistantAnswer:
+def ask(db: Session, llm: OllamaClient, question: str, topic: str | None = None) -> AssistantAnswer:
+    if topic and topic not in topics(load_chunks()):
+        raise InvalidRequestError(f"Unknown policy topic '{topic}'")
     try:
-        result = answer(db, llm, question)
+        result = answer(db, llm, question, topic)
     except LLMError as exc:
         raise AIUnavailableError("The AI model is unavailable, please try again shortly") from exc
     return AssistantAnswer(

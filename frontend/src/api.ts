@@ -365,8 +365,14 @@ const AI_TIMEOUT_MS = 180_000
 export type Citation = { doc_id: string; title: string; section: string; text: string }
 export type AssistantAnswer = { answered: boolean; answer: string; citations: Citation[] }
 
-export const askAssistant = (question: string) =>
-  request<AssistantAnswer>('/assistant/ask', { method: 'POST', body: JSON.stringify({ question }) }, AI_TIMEOUT_MS)
+export type PolicyTopic = { id: string; title: string }
+
+export const getPolicyTopics = () => request<PolicyTopic[]>('/chat/topics')
+
+// `topic` limits the search to one policy document (metadata filter); left out = all policies.
+export const askAssistant = (question: string, topic?: string) =>
+  request<AssistantAnswer>('/chat',
+    { method: 'POST', body: JSON.stringify(topic ? { question, topic } : { question }) }, AI_TIMEOUT_MS)
 
 export type RecommendationStatus = 'pending' | 'approved' | 'rejected' | 'executed'
 
@@ -396,13 +402,14 @@ export const fetchRecommendations = (anomalyId: string) =>
   request<Page<Recommendation>>(`/recommendations${query({ anomaly_id: anomalyId })}`).then((page) => page.items)
 
 export const draftRecommendation = (anomalyId: string) =>
-  request<Recommendation>(`/anomalies/${encodeURIComponent(anomalyId)}/recommendation`, { method: 'POST' },
+  request<Recommendation>(`/recommendations/${encodeURIComponent(anomalyId)}/draft`, { method: 'POST' },
     AI_TIMEOUT_MS)
 
+// Two endpoints, as in the assignment: POST /recommendations/{id}/approve and .../reject.
 export const decideRecommendation = (id: number, decision: 'approved' | 'rejected', note: string) =>
-  request<Recommendation>(`/recommendations/${id}/decision`, {
+  request<Recommendation>(`/recommendations/${id}/${decision === 'approved' ? 'approve' : 'reject'}`, {
     method: 'POST',
-    body: JSON.stringify({ decision, note }),
+    body: JSON.stringify({ note }),
   })
 
 export const executeRecommendation = (id: number) =>

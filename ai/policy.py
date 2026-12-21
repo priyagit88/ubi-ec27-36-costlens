@@ -35,6 +35,11 @@ def load_chunks(directory: Path = POLICY_DIR) -> list[Chunk]:
     return chunks
 
 
+def topics(chunks: list[Chunk]) -> dict[str, str]:
+    """doc_id -> document title, in file order: the values the search can be filtered by."""
+    return {c.doc_id: c.doc_title for c in chunks}
+
+
 def corpus_hash(chunks: list[Chunk], embed_model: str) -> str:
     text = embed_model + "".join(f"|{c.doc_id}|{c.section}|{c.content}" for c in chunks)
     return hashlib.sha256(text.encode()).hexdigest()

@@ -1,4 +1,10 @@
 {
+  "pdf_answerable": [
+    {"q": "What happens when a team exceeds budget by 20%?", "source": "budgets/Exceeding the budget by 20 percent or more", "fact": "escalated|approval"},
+    {"q": "When should idle instances be stopped?", "source": "idle-resources/Stopping idle resources", "fact": "approves|approval|5 percent|5%"},
+    {"q": "Which tags are mandatory?", "source": "tagging/Mandatory tags", "fact": "cost-center"}
+  ],
+  "pdf_unanswerable": [],
   "answerable": [
     {"q": "Which tags must every cloud resource have?", "source": "tagging/Mandatory tags", "fact": "cost"},
     {"q": "What values can the environment tag take?", "source": "tagging/Mandatory tags", "fact": "staging"},
@@ -13,12 +19,13 @@
     {"q": "When may production resources be resized?", "source": "rightsizing/Production safeguards", "fact": "saturday"},
     {"q": "How long is CPU watched after a resize?", "source": "rightsizing/Review after resizing", "fact": "7|seven"},
     {"q": "When is a resource considered idle?", "source": "idle-resources/Definition of idle", "fact": "5 percent|5%"},
-    {"q": "Should an idle resource be deleted right away?", "source": "idle-resources/Stopping idle resources", "fact": "stop|30"},
+    {"q": "Should an idle resource be deleted right away?", "source": "idle-resources/Deleting stopped resources", "fact": "30|stopped"},
     {"q": "Are disaster recovery standby resources stopped when idle?", "source": "idle-resources/Exceptions", "fact": "exempt|not|no"},
     {"q": "Who has to approve stopping a resource?", "source": "approvals/Who approves", "fact": "team lead"},
     {"q": "Can a FinOps analyst approve a recommendation?", "source": "approvals/Who approves", "fact": "cannot|can't|no|not"},
     {"q": "What must a team lead give when rejecting a recommendation?", "source": "approvals/Rejections", "fact": "reason"},
-    {"q": "When is a team over budget?", "source": "budgets/Budget alerts", "fact": "forecast"},
+    {"q": "When is a team over budget?", "source": "budgets/Budget thresholds", "fact": "above the budget|above its budget|100 percent|100%"},
+    {"q": "At what share of the budget is a team at risk?", "source": "budgets/Budget thresholds", "fact": "90"},
     {"q": "How is the month-end forecast calculated?", "source": "budgets/Forecast method", "fact": "weekday"}
   ],
   "unanswerable": [
