@@ -248,3 +248,85 @@ textarea.input { padding-block: var(--space-2xs); resize: vertical; }
 .ask__list { list-style: decimal; margin: 0; padding-left: var(--space-md); display: flex; flex-direction: column; gap: var(--space-xs); max-width: 70ch; }
 .rec { display: flex; flex-direction: column; gap: var(--space-2xs); border-top: var(--rule-hair) solid var(--color-rule); padding-top: var(--space-sm); }
 .rec__actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+
+/* --- control polish: dropdowns, date pickers, filter bar, smoother motion --- */
+.field { font-weight: 500; letter-spacing: 0.01em; gap: var(--space-2xs); }
+.input { transition: border-color var(--dur-short) var(--ease-out), box-shadow var(--dur-short) var(--ease-out), background-color var(--dur-short) var(--ease-out); border-color: var(--color-rule-2); box-shadow: 0 1px 0 oklch(var(--shade) / 0.04); }
+.input:hover { border-color: var(--color-muted); background: var(--color-cotton); }
+.input:focus, .input:focus-visible { outline: none; border-color: var(--color-focus); box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-focus) 20%, transparent); }
+.input::placeholder { color: var(--color-muted); opacity: 0.7; }
+
+select.input {
+  appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 2rem; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23737373' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.7rem center; background-size: 0.7rem;
+}
+select.input:focus { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 6.5l5-5 5 5' fill='none' stroke='%23737373' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+select.input option { padding: 6px 8px; }
+
+input[type="date"].input { position: relative; min-width: 9.5rem; font-variant-numeric: tabular-nums; cursor: text; }
+input[type="date"].input::-webkit-datetime-edit { padding: 0; }
+input[type="date"].input::-webkit-datetime-edit-fields-wrapper { padding: 0; }
+input[type="date"].input::-webkit-datetime-edit-month-field:focus,
+input[type="date"].input::-webkit-datetime-edit-day-field:focus,
+input[type="date"].input::-webkit-datetime-edit-year-field:focus { background: color-mix(in oklab, var(--color-accent) 30%, transparent); color: var(--color-ink); border-radius: 3px; outline: none; }
+input[type="date"].input::-webkit-calendar-picker-indicator {
+  cursor: pointer; opacity: 0.55; padding: 4px; margin-right: -2px; border-radius: 4px;
+  transition: opacity var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
+}
+input[type="date"].input::-webkit-calendar-picker-indicator:hover { opacity: 1; background: var(--color-paper-3); }
+
+input[type="search"].input { appearance: none; -webkit-appearance: none; padding-left: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23737373' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: 0.65rem center; background-size: 1rem; }
+input[type="search"].input::-webkit-search-cancel-button { cursor: pointer; opacity: 0.6; }
+
+.toolbar { padding: var(--space-sm); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-cotton); box-shadow: var(--shadow-card); gap: var(--space-sm); }
+.toolbar > .link { align-self: flex-end; min-height: var(--control); padding: 0 var(--space-sm); border: var(--rule-hair) solid var(--color-rule-2); border-radius: var(--radius-input); background: var(--color-paper); text-decoration: none; color: var(--color-ink-2); font-size: var(--text-sm); transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out); }
+.toolbar > .link:hover { background: var(--color-paper-3); border-color: var(--color-muted); }
+
+.segmented { gap: 2px; border: var(--rule-hair) solid var(--color-rule); }
+.segmented button { transition: background-color var(--dur-short) var(--ease-out), box-shadow var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out); font-size: var(--text-sm); }
+.segmented button[aria-pressed="true"] { box-shadow: 0 1px 3px oklch(var(--shade) / 0.18); font-weight: 550; }
+
+.btn { transition: background-color var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out), transform var(--dur-micro) var(--ease-out), box-shadow var(--dur-short) var(--ease-out); }
+.btn:hover:not(:disabled) { border-color: var(--color-muted); box-shadow: var(--shadow-card); }
+.nav__link, .table tbody tr { transition: background-color var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out); }
+main { animation: page-in var(--dur-long) var(--ease-out) both; }
+@keyframes page-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 40rem) { .toolbar { padding: var(--space-xs); } .toolbar > .link { flex: 1 1 100%; justify-content: center; } input[type="date"].input { min-width: 0; } }
+
+/* --- sign-in page --- */
+body:has(.signin) { background: radial-gradient(60rem 30rem at 50% -10%, color-mix(in oklab, var(--color-accent) 16%, transparent), transparent 70%), var(--color-paper); }
+.signin { max-width: 26rem; padding-top: var(--space-2xl); gap: var(--space-lg); animation: page-in var(--dur-long) var(--ease-out) both; }
+.signin > div:first-child { text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-2xs); }
+.signin > div:first-child::before { content: ""; width: 44px; height: 44px; margin-bottom: var(--space-xs); border-radius: 12px; background: linear-gradient(145deg, var(--color-accent), var(--color-accent-2)); box-shadow: 0 6px 16px -6px oklch(var(--shade) / 0.45), inset 0 1px 0 oklch(var(--lit) / 0.5); }
+.signin form { padding: var(--space-lg); gap: var(--space-xs); box-shadow: 0 10px 30px -14px oklch(var(--shade) / 0.35), var(--shadow-card); border-color: var(--color-rule); }
+.signin form h2 { margin-bottom: var(--space-2xs); }
+.signin label.field { margin: var(--space-2xs) 0 0; font-weight: 550; color: var(--color-ink-2); }
+.signin .input { min-height: 40px; }
+.signin .btn--primary { min-height: 42px; margin-top: var(--space-sm); width: 100%; }
+.signin .btn--primary:hover:not(:disabled) { box-shadow: 0 6px 14px -6px oklch(var(--shade) / 0.5); }
+.password { position: relative; }
+.password .input { padding-right: 2.75rem; }
+.password__toggle { position: absolute; top: 50%; right: 4px; translate: 0 -50%; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: var(--radius-input); background: transparent; color: var(--color-muted); cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out); }
+.password__toggle:hover { background: var(--color-paper-3); color: var(--color-ink); }
+.signin ul { margin-top: var(--space-sm); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-cotton); overflow: hidden; }
+.signin li { padding: var(--space-2xs) var(--space-sm); border-top: 0; border-bottom: var(--rule-hair) solid var(--color-rule); transition: background-color var(--dur-short) var(--ease-out); }
+.signin li:last-child { border-bottom: 0; }
+.signin li:hover { background: var(--color-paper-2); }
+.signin li .link { text-decoration: none; font-size: var(--text-sm); }
+
+/* Cost toggle inside the filter bar: keep it one compact row, same height as the inputs. */
+.toolbar .field:has(.segmented) { flex: 0 0 auto; }
+.toolbar .segmented { flex-wrap: nowrap; align-self: flex-start; padding: 2px; }
+.toolbar .segmented button { min-height: 28px; padding: 0 var(--space-sm); }
+.toolbar .field { flex: 1 1 7.5rem; max-width: 11rem; }
+.toolbar .field--search { flex: 2 1 15rem; max-width: none; }
+.toolbar .field:has(.segmented) { flex: 0 0 auto; max-width: none; }
+.toolbar .segmented button { min-height: 26px; }
+.toolbar input[type="date"].input { min-width: 0; }
+.toolbar > .link { margin-left: auto; }
+.toolbar .field:has(input[type="date"]) { flex: 1 1 9.5rem; }
+.toolbar .field--search { flex: 2 1 12rem; }

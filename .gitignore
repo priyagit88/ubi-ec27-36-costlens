@@ -30,3 +30,6 @@ data/*
 Thumbs.db
 .idea/
 .vscode/
+
+# Test screenshots (kept local)
+docs/screenshots/

@@ -1,6 +1,6 @@
 # AI evaluation
 
-Run on 2026-12-13 with chat model `qwen3:1.7b` and embedding model `nomic-embed-text`. Reproduce with `docker compose exec -T backend python -m ai.eval.run`.
+Run on 2026-12-21 with chat model `qwen3:1.7b` and embedding model `nomic-embed-text`. Re-run on 2026-12-21 with identical scores (only timings moved). Reproduce with `docker compose exec -T backend python -m ai.eval.run`.
 
 The policies and the questions were written by the same author on the same day. Treat the basic set as a smoke test, not as proof of accuracy. The fact check is a simple phrase match.
 
@@ -40,8 +40,8 @@ No misses.
 | Tool calls made by the model itself | 23/30 (77%) |
 | Runs where the model called every tool | 6/10 (60%) |
 | Explanations with no unsupported number | 9/10 (90%) |
-| Median seconds per recommendation | 19 |
-| Slowest run, seconds | 29 |
+| Median seconds per recommendation | 21 |
+| Slowest run, seconds | 30 |
 
 The action and savings come from fixed rules, so these measures cover only the model's part. The number check finds invented figures, not figures used wrongly.
 
