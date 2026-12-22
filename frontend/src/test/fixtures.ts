@@ -82,3 +82,6 @@ export const CHECKS: DqCheck[] = [{
   check_name: 'required_focus_columns_present', provider: 'aws', period: RUN.period, severity: 'error',
   status: 'pass', failed_rows: 0, total_rows: 50000, details: 'all present', run_at: '2026-12-06T07:00:10Z',
 }]
+
+const none = { count: 0, monthly: 0, one_off: 0 }
+export const NO_SAVINGS = { realised: none, approved: none, pending: none, by_team: [] }

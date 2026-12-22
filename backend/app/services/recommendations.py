@@ -11,7 +11,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
@@ -22,7 +22,13 @@ from app.auth import visible_team
 from app.core.config import get_settings
 from app.models import CostAnomaly, Recommendation, User
 from app.schemas.common import Page
-from app.schemas.recommendations import RecommendationFilters, RecommendationOut
+from app.schemas.recommendations import (
+    RecommendationFilters,
+    RecommendationOut,
+    SavingsFigure,
+    SavingsSummary,
+    TeamSavings,
+)
 from app.services import agent_tools, audit
 from app.services.anomalies import EDIT_ROLES
 from app.services.errors import AIUnavailableError, ConflictError, NotFoundError, PermissionDeniedError
@@ -64,6 +70,40 @@ def _out(user: User, rec: Recommendation, created_by: str, decided_by: str | Non
 
 def _load(db: Session, user: User, rec_id: int) -> RecommendationOut:
     return _out(user, *db.execute(_query().where(Recommendation.id == rec_id)).one())
+
+
+# Status in the database -> name in the savings summary. Rejected recommendations save nothing.
+SAVINGS_STATUS = {"executed": "realised", "approved": "approved", "pending": "pending"}
+
+
+def savings(db: Session, user: User) -> SavingsSummary:
+    """Totals of the estimated savings by status (and per team), for the teams this user may see."""
+    query = (select(Recommendation.team, Recommendation.status, Recommendation.savings_period,
+                    func.count(), func.sum(Recommendation.estimated_savings))
+             .where(Recommendation.status.in_(SAVINGS_STATUS))
+             .group_by(Recommendation.team, Recommendation.status, Recommendation.savings_period))
+    if team := visible_team(user, None):
+        query = query.where(Recommendation.team == team)
+
+    def empty() -> dict[str, dict]:
+        return {name: {"count": 0, "monthly": 0.0, "one_off": 0.0} for name in SAVINGS_STATUS.values()}
+
+    total, teams = empty(), {}
+    for team_id, status, period, count, amount in db.execute(query):
+        field = "monthly" if period == "month" else "one_off"
+        for figures in (total, teams.setdefault(team_id, empty())):
+            figures[SAVINGS_STATUS[status]]["count"] += count
+            figures[SAVINGS_STATUS[status]][field] += float(amount)
+
+    def figure(values: dict) -> SavingsFigure:
+        return SavingsFigure(count=values["count"], monthly=round(values["monthly"], 2),
+                             one_off=round(values["one_off"], 2))
+
+    return SavingsSummary(
+        **{name: figure(values) for name, values in total.items()},
+        by_team=[TeamSavings(team=t, **{name: figure(v) for name, v in figures.items()})
+                 for t, figures in sorted(teams.items())],
+    )
 
 
 def list_recommendations(db: Session, user: User, filters: RecommendationFilters) -> Page[RecommendationOut]:

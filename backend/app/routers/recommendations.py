@@ -8,7 +8,7 @@ from app.auth import CurrentUser
 from app.db import DbSession
 from app.routers.assistant import Llm
 from app.schemas.common import Page
-from app.schemas.recommendations import DecisionNote, RecommendationFilters, RecommendationOut
+from app.schemas.recommendations import DecisionNote, RecommendationFilters, RecommendationOut, SavingsSummary
 from app.services import recommendations as service
 
 router = APIRouter(tags=["recommendations"])
@@ -18,6 +18,13 @@ router = APIRouter(tags=["recommendations"])
 def draft_recommendation(anomaly_id: str, user: CurrentUser, db: DbSession, llm: Llm) -> RecommendationOut:
     """Run the Optimisation Agent (takes a while on a CPU); returns the open draft if there is one."""
     return service.create(db, llm, user, anomaly_id)
+
+
+@router.get("/recommendations/savings", response_model=SavingsSummary)
+def savings(user: CurrentUser, db: DbSession) -> SavingsSummary:
+    """Savings tracked: estimated savings of executed, approved and pending recommendations (own team only
+    for team leads and viewers). Monthly and one-off amounts are separate."""
+    return service.savings(db, user)
 
 
 @router.get("/recommendations", response_model=Page[RecommendationOut])
