@@ -1,6 +1,6 @@
 # CI for CostLens: runs on every push and every pull request (AC-08).
 # Jobs: Python lint + tests with a 60% coverage gate (AC-09), Docker image build, secret scan (AC-14).
-# Frontend job: oxlint + unit tests with a 60% coverage gate + TypeScript check + build.
+# Frontend job: oxlint + unit tests with a 60% coverage gate + production build.
 name: CI
 
 on:
@@ -86,7 +86,7 @@ jobs:
           name: frontend-coverage-report
           path: frontend/coverage/
 
-      - name: Type check + build
+      - name: Production build
         run: npm run build
 
   docker:
