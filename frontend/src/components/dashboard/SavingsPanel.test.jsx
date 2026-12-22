@@ -26,9 +26,9 @@ describe('SavingsPanel', () => {
     const panel = screen.getByRole('region', { name: 'Optimisation savings' })
 
     expect(await within(panel).findAllByText('$120.00 / month + $12.50 one-off')).toHaveLength(2) // tile, team row
-    expect(within(panel).getByText(/2 recommendations · Approved and carried out/)).toBeInTheDocument()
+    expect(within(panel).getByText('2 recommendations')).toBeInTheDocument()
     expect(within(panel).getAllByText('$300.00 / month')).toHaveLength(2) // tile and team row
-    expect(within(panel).getByText(/0 recommendations · Waiting for the team lead/)).toBeInTheDocument()
+    expect(within(panel).getByText('0 recommendations')).toBeInTheDocument()
     expect(within(panel).getByRole('cell', { name: 'Payments' })).toBeInTheDocument()
   })
 

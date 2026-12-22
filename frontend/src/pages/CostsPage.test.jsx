@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { OPTIONS } from '../test/fixtures'
-import { fakeApi, PAYMENTS_LEAD, renderAs } from '../test/helpers'
+import { fakeApi, PAYMENTS_LEAD, pickOption, queryFilterButton, renderAs } from '../test/helpers'
 import { CostsPage } from './CostsPage'
 
 const row = (day, cost) => ({
@@ -45,7 +45,7 @@ describe('CostsPage', () => {
     renderAs(<CostsPage />, { route: '/costs?offset=50' })
     await screen.findByText('Showing 51–100 of 120')
 
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Team' }), 'payments')
+    await pickOption('Team', 'Payments')
 
     expect(screen.getByTestId('url')).toHaveTextContent('/costs?team=payments')
     await waitFor(() => expect(String(api.mock.calls.at(-1)?.[0])).toContain('/costs?team=payments'))
@@ -94,6 +94,6 @@ describe('CostsPage', () => {
     fakeApi((url) => (url.pathname === '/costs/filters' ? OPTIONS : page([row('2026-11-29', 1)])))
     renderAs(<CostsPage />, { user: PAYMENTS_LEAD, route: '/costs' })
     await screen.findByRole('table')
-    expect(screen.queryByRole('combobox', { name: 'Team' })).not.toBeInTheDocument()
+    expect(queryFilterButton('Team')).not.toBeInTheDocument()
   })
 })

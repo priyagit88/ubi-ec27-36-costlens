@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { ApiError, fetchAnomalies, fetchFilterOptions } from '../api'
 import { useAuth } from '../auth/AuthContext'
-import { AppHeader } from '../components/AppHeader'
 import { AnomalyDetailPanel } from '../components/anomalies/AnomalyDetailPanel'
 import { SeverityBadge, StatusBadge } from '../components/anomalies/Badges'
-import { FIELD, FilterSelect, Pager, SearchBox } from '../components/lists/ListControls'
+import { FilterSelect, Pager, SearchBox } from '../components/lists/ListControls'
+import { DateRangePicker } from '../components/ui/DateRangePicker'
 import { ClearFiltersButton, EmptyState, ErrorBox, Loading } from '../components/PageStates'
+import { InfoTip } from '../components/ui/InfoTip'
 import { moneyCents, providerName, shortDate, teamName } from '../format'
 
 const FILTER_KEYS = ['start', 'end', 'provider', 'team', 'severity', 'status', 'q', 'offset']
@@ -68,6 +69,17 @@ export function AnomaliesPage() {
     setSearchParams(next)
   }
 
+  // Both ends of the date range in one URL update.
+  function setRange(start, end) {
+    const next = new URLSearchParams(searchParams)
+    for (const [key, value] of [['start', start], ['end', end]]) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    next.delete('offset')
+    setSearchParams(next)
+  }
+
   // admin/finops may change any anomaly, a team lead only their own team's, a viewer none.
   const canEdit = (team) => seesAllTeams || (user?.role === 'team_lead' && user.team_id === team)
 
@@ -78,76 +90,68 @@ export function AnomaliesPage() {
 
   return (
     <div className="app">
-      <AppHeader />
       <main className="container page">
         <div className="page-head">
           <div className="page-head__title">
             <h1>Cost anomalies</h1>
-            <p className="muted">
-              Days where a service cost far more than its usual level (same weekday/weekend baseline, z ≥ 3 and ≥ 50%
-              above expected).
-            </p>
+            <InfoTip label="How anomalies are found" align="start">
+              A day is flagged when a service costs far more than its usual level: compared with the 14 days
+              before of the same type (weekday or weekend), z-score at least 3 and at least 50% above expected.
+            </InfoTip>
           </div>
         </div>
 
-        <div className="toolbar">
+        <div className="toolbar toolbar--pills">
           <SearchBox
             label="Search"
             placeholder="Service, team, environment or ID"
             value={filters.q ?? ''}
             onSearch={(q) => setParam('q', q)}
           />
-          <label className="field">
-            From
-            <input
-              type="date"
-              className={FIELD}
-              value={filters.start ?? ''}
-              onChange={(e) => setParam('start', e.target.value)}
+          <div className="toolbar__scroll">
+            <DateRangePicker
+              start={filters.start ?? ''}
+              end={filters.end ?? ''}
+              min={options?.first_day ?? undefined}
+              max={options?.last_day ?? undefined}
+              onChange={setRange}
             />
-          </label>
-          <label className="field">
-            To
-            <input
-              type="date"
-              className={FIELD}
-              value={filters.end ?? ''}
-              onChange={(e) => setParam('end', e.target.value)}
-            />
-          </label>
-          <FilterSelect
-            label="Severity"
-            value={filters.severity}
-            options={['critical', 'high', 'medium']}
-            format={capitalise}
-            onChange={(v) => setParam('severity', v)}
-          />
-          <FilterSelect
-            label="Status"
-            value={filters.status}
-            options={['open', 'acknowledged', 'resolved']}
-            format={capitalise}
-            onChange={(v) => setParam('status', v)}
-          />
-          <FilterSelect
-            label="Provider"
-            value={filters.provider}
-            options={options?.providers ?? []}
-            format={providerName}
-            onChange={(v) => setParam('provider', v)}
-          />
-          {seesAllTeams && (
             <FilterSelect
-              label="Team"
-              value={filters.team}
-              options={options?.teams ?? []}
-              format={teamName}
-              onChange={(v) => setParam('team', v)}
+              label="Severity"
+              value={filters.severity}
+              options={['critical', 'high', 'medium']}
+              format={capitalise}
+              onChange={(v) => setParam('severity', v)}
             />
+            <FilterSelect
+              label="Status"
+              value={filters.status}
+              options={['open', 'acknowledged', 'resolved']}
+              format={capitalise}
+              onChange={(v) => setParam('status', v)}
+            />
+            <FilterSelect
+              label="Provider"
+              value={filters.provider}
+              options={options?.providers ?? []}
+              format={providerName}
+              onChange={(v) => setParam('provider', v)}
+            />
+            {seesAllTeams && (
+              <FilterSelect
+                label="Team"
+                value={filters.team}
+                options={options?.teams ?? []}
+                format={teamName}
+                onChange={(v) => setParam('team', v)}
+              />
+            )}
+          </div>
+          {hasFilters && (
+            <button type="button" onClick={() => setSearchParams(new URLSearchParams())} className="link">
+              Reset filters
+            </button>
           )}
-          <button type="button" onClick={() => setSearchParams(new URLSearchParams())} className="link">
-            Reset filters
-          </button>
         </div>
 
         {error?.key === requestKey && (
@@ -174,7 +178,7 @@ export function AnomaliesPage() {
                 />
               ) : (
                 <div className="table-wrap">
-                  <table className="table">
+                  <table className="table table--stack">
                     <thead>
                       <tr>
                         <th className="pick">Date</th>
@@ -193,7 +197,7 @@ export function AnomaliesPage() {
                           onClick={() => setParam('id', a.anomaly_id)}
                           className={`row--pick ${a.anomaly_id === selectedId ? 'row--selected' : ''}`}
                         >
-                          <td className="nowrap">
+                          <td data-label="Date" className="nowrap">
                             {/* a real button so the row can be opened with the keyboard */}
                             <button
                               type="button"
@@ -206,16 +210,16 @@ export function AnomaliesPage() {
                               {shortDate(a.usage_date)}
                             </button>
                           </td>
-                          <td>
+                          <td data-label="Team · env · service" data-title>
                             {teamName(a.team)} · {a.environment} · <span className="muted">{a.service_name}</span>
                           </td>
-                          <td>{providerName(a.provider)}</td>
-                          <td className="r strong">{moneyCents(a.actual_cost)}</td>
-                          <td className="r muted">{moneyCents(a.expected_cost)}</td>
-                          <td>
+                          <td data-label="Provider">{providerName(a.provider)}</td>
+                          <td data-label="Actual" className="r strong">{moneyCents(a.actual_cost)}</td>
+                          <td data-label="Expected" className="r muted">{moneyCents(a.expected_cost)}</td>
+                          <td data-label="Severity">
                             <SeverityBadge severity={a.severity} />
                           </td>
-                          <td>
+                          <td data-label="Status">
                             <StatusBadge status={a.status} />
                           </td>
                         </tr>

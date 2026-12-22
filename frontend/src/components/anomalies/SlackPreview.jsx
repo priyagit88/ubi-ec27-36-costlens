@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ApiError, fetchNotificationPreview } from '../../api'
+import { Skeleton } from '../ui/Loaders'
 
 // Slack's *bold* and \n, enough for the preview; everything else is shown as written.
 function Mrkdwn({ text }) {
@@ -93,26 +94,19 @@ export function SlackPreview({ anomalyId }) {
   }
 
   return (
-    <details className="trace" onToggle={(e) => load(e.currentTarget.open)}>
+    <details className="trace slack-wrap" onToggle={(e) => load(e.currentTarget.open)}>
       <summary>
-        <span className="strong">Slack notification preview</span>{' '}
-        <span className="muted">what the team's channel would get (not sent)</span>
+        <span className="strong">Slack preview</span>
+        {preview && <span className="chip">{preview.channel}</span>}
       </summary>
       {error && (
         <p role="alert" className="alert alert--start">
           {error}
         </p>
       )}
-      {!preview && !error && (
-        <p role="status" className="muted small">
-          Loading the preview…
-        </p>
-      )}
+      {!preview && !error && <Skeleton rows={2} label="Loading the preview…" />}
       {preview && (
         <div className="stack">
-          <p className="muted small">
-            Channel <span className="mono">{preview.channel}</span>
-          </p>
           <div className="slack" aria-label="Slack message preview">
             <span className="slack__avatar" aria-hidden="true">
               CL
@@ -132,7 +126,7 @@ export function SlackPreview({ anomalyId }) {
             </button>
           </div>
           <details className="slack-json">
-            <summary className="small muted">Show JSON</summary>
+            <summary className="link">Show JSON</summary>
             <pre className="mono">{JSON.stringify(preview.blocks, null, 2)}</pre>
           </details>
         </div>

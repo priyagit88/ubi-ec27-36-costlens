@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import { ApiError, fetchDataHealth, fetchDqChecks, fetchPipelineRuns } from '../api'
 import { useAuth } from '../auth/AuthContext'
-import { AppHeader } from '../components/AppHeader'
+import { GlowingEffect } from '../components/ui/GlowingEffect'
+import { InfoTip } from '../components/ui/InfoTip'
 import { DqStatusBadge, RunStatusBadge } from '../components/health/HealthBadges'
 import { StageList } from '../components/health/StageList'
+import { Pager } from '../components/lists/ListControls'
+import { usePaged } from '../components/lists/usePaged'
 import { EmptyState, ErrorBox, Loading } from '../components/PageStates'
 import { dateTime, percent, providerName, shortDate } from '../format'
 
@@ -16,6 +19,7 @@ const seconds = (s) => (s === null ? '–' : `${Math.round(s)} s`)
 function Fact({ label, value, note }) {
   return (
     <div className="fact">
+      <GlowingEffect />
       <dt>{label}</dt>
       <dd className="fact__value">{value}</dd>
       {note && <dd className="fact__note">{note}</dd>}
@@ -50,16 +54,15 @@ export function DataHealthPage() {
   const shownRun = openRun ?? data?.runs[0]?.run_id ?? null
   const latestFailed = h?.latest_run?.status === 'failed'
 
+  const runsPage = usePaged(data?.runs ?? [], 6)
+  const checksPage = usePaged(data?.checks ?? [], 8)
+
   return (
     <div className="app">
-      <AppHeader />
       <main className="container page">
         <div className="page-head">
           <div className="page-head__title">
             <h1>Data health</h1>
-            <p className="muted">
-              Where the numbers come from and whether they passed their checks. Runs are started outside the app.
-            </p>
           </div>
         </div>
 
@@ -96,16 +99,12 @@ export function DataHealthPage() {
               <Fact
                 label="Last successful run"
                 value={h.last_success ? dateTime(h.last_success.started_at) : 'None yet'}
-                note={
-                  h.last_success
-                    ? `took ${seconds(h.last_success.duration_seconds)}, ${h.last_success.providers.map(providerName).join(' + ')}`
-                    : undefined
-                }
+                note={h.last_success ? `${seconds(h.last_success.duration_seconds)} · ${h.last_success.providers.map(providerName).join(', ')}` : undefined}
               />
               <Fact
                 label="Data quality checks"
                 value={`${h.dq.passed} of ${h.dq.total} passed`}
-                note={`${h.dq.warnings} warning(s), ${h.dq.failed} failed`}
+                note={h.dq.warnings || h.dq.failed ? `${h.dq.warnings} warnings, ${h.dq.failed} failed` : undefined}
               />
               <Fact
                 label="Anomaly detector"
@@ -114,11 +113,7 @@ export function DataHealthPage() {
                     ? `${percent(h.detector.recall)} recall · ${percent(h.detector.precision)} precision`
                     : 'Not evaluated'
                 }
-                note={
-                  h.detector
-                    ? `caught ${h.detector.caught} of ${h.detector.planted} anomalies planted in the test data`
-                    : undefined
-                }
+                note={h.detector ? `${h.detector.caught} of ${h.detector.planted} planted anomalies found` : undefined}
               />
             </dl>
 
@@ -126,14 +121,14 @@ export function DataHealthPage() {
               <div className="panel__head">
                 <div className="panel__title">
                   <h2>Data quality checks</h2>
-                  <p className="muted small">
-                    Latest result per check and provider{h.dq.run_at && <>, checked {dateTime(h.dq.run_at)}</>}. An
-                    error-level failure stops the pipeline; a warning is reported only.
-                  </p>
+                  {h.dq.run_at && <span className="chip">{dateTime(h.dq.run_at)}</span>}
+                  <InfoTip label="About the checks">
+                    The latest result per check and provider. An error stops the pipeline; a warning is only reported.
+                  </InfoTip>
                 </div>
               </div>
               <div className="table-wrap">
-                <table className="table">
+                <table className="table table--stack">
                   <thead>
                     <tr>
                       <th>Check</th>
@@ -145,22 +140,23 @@ export function DataHealthPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.checks.map((c) => (
+                    {checksPage.pageItems.map((c) => (
                       <tr key={`${c.provider}-${c.check_name}`}>
-                        <td className="nowrap">{checkName(c.check_name)}</td>
-                        <td>{providerName(c.provider)}</td>
-                        <td>{c.severity === 'error' ? 'Error' : 'Warning'}</td>
-                        <td>
+                        <td data-label="Check" data-title className="nowrap">{checkName(c.check_name)}</td>
+                        <td data-label="Provider">{providerName(c.provider)}</td>
+                        <td data-label="Level">{c.severity === 'error' ? 'Error' : 'Warning'}</td>
+                        <td data-label="Result">
                           <DqStatusBadge status={c.status} />
                         </td>
-                        <td className="r">
+                        <td data-label="Rows failing" className="r">
                           {c.failed_rows.toLocaleString('en-US')} of {c.total_rows.toLocaleString('en-US')}
                         </td>
-                        <td className="muted">{c.details}</td>
+                        <td data-label="Details" className="muted">{c.details}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                <Pager {...checksPage.pager} />
                 {data.checks.length === 0 && (
                   <EmptyState message="No checks have run yet." hint="Run the pipeline to check the data." />
                 )}
@@ -171,14 +167,14 @@ export function DataHealthPage() {
               <div className="panel__head">
                 <div className="panel__title">
                   <h2>Pipeline runs</h2>
-                  <p className="muted small">
-                    Newest first. generate → bronze → silver → quality → gold → anomalies → evaluate → publish. Click a
-                    run to see its stages.
-                  </p>
+                  <InfoTip label="About pipeline runs">
+                    Newest first: generate or import, bronze, silver, quality, gold, anomalies, evaluate, publish. Open a
+                    run to see its stages. Runs are started outside the app.
+                  </InfoTip>
                 </div>
               </div>
               <ul className="runs">
-                {data.runs.map((r) => {
+                {runsPage.pageItems.map((r) => {
                   const open = r.run_id === shownRun
                   return (
                     <li key={r.run_id}>
@@ -197,7 +193,7 @@ export function DataHealthPage() {
                           <span className="mono">{r.run_id}</span>
                         </span>
                         <span aria-hidden="true" className="muted">
-                          {open ? '▴' : '▾'}
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 160ms' }}><path d="M6 9l6 6 6-6" /></svg>
                         </span>
                       </button>
                       {open && <StageList run={r} />}
@@ -205,6 +201,7 @@ export function DataHealthPage() {
                   )
                 })}
               </ul>
+              <Pager {...runsPage.pager} />
               {data.runs.length === 0 && (
                 <EmptyState message="No pipeline runs yet." hint="Start one with: docker compose run --rm pipeline" />
               )}

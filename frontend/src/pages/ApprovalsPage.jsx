@@ -2,13 +2,20 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, decideRecommendation, fetchRecommendationPage } from '../api'
 import { useAuth } from '../auth/AuthContext'
-import { AppHeader } from '../components/AppHeader'
 import { actionText, STATUS_WORD } from '../components/anomalies/recommendationText'
+import { Pager } from '../components/lists/ListControls'
+import { usePaged } from '../components/lists/usePaged'
 import { AgentTrace } from '../components/optimisation/AgentTrace'
 import { EmptyState, ErrorBox, Loading } from '../components/PageStates'
+import { InfoTip } from '../components/ui/InfoTip'
+import { StatefulButton } from '../components/ui/StatefulButton'
 import { moneyCents, teamName } from '../format'
 
 const errorText = (err) => (err instanceof ApiError ? err.message : "Can't reach the API")
+// A failed action must not end in the button's success tick.
+const mustSucceed = (ok) => {
+  if (!ok) throw new Error('failed')
+}
 
 function PendingItem({ rec, onDecided }) {
   const [reason, setReason] = useState('')
@@ -21,33 +28,54 @@ function PendingItem({ rec, onDecided }) {
     try {
       await decideRecommendation(rec.id, decision, reason)
       onDecided()
+      return true
     } catch (err) {
       setError(errorText(err))
       setBusy(false)
+      return false
     }
   }
 
+  // Long cloud resource IDs: show the last part, the full ID on hover.
+  const shortResource = rec.resource_id?.split('/').filter(Boolean).pop()
+
   return (
     <li className="approval">
-      <p className="strong">
-        {actionText(rec)}
-        {rec.resource_id && <span className="muted mono"> {rec.resource_id}</span>}
+      <div className="panel__title">
+        <h3>{actionText(rec)}</h3>
+        {shortResource && (
+          <span className="chip mono" title={rec.resource_id}>
+            {shortResource}
+          </span>
+        )}
+      </div>
+      <p className="rec__saving">
+        {moneyCents(rec.estimated_savings)}
+        <span>{rec.savings_period === 'month' ? 'a month' : 'once'}, estimated</span>
+        {rec.savings_basis && <InfoTip label="How this amount was worked out">{rec.savings_basis}</InfoTip>}
       </p>
-      <p className="small">
-        {moneyCents(rec.estimated_savings)} {rec.savings_period === 'month' ? 'a month' : 'once'} estimated ·{' '}
+      <p className="muted">
         <Link to={`/optimisation?id=${encodeURIComponent(rec.anomaly_id)}`} className="link">
-          anomaly {rec.anomaly_id}
+          {rec.anomaly_id}
         </Link>{' '}
         · drafted by {rec.created_by}
       </p>
-      <p className="muted small">{rec.savings_basis}</p>
-      <p className="small">{rec.explanation}</p>
+      {rec.explanation && (
+        <div className="ai-note">
+          <span className="ai-note__tag" title="Written by AI. Check it against the figures.">AI</span>
+          <p>{rec.explanation}</p>
+        </div>
+      )}
       <AgentTrace evidence={rec.evidence} />
       <label className="field">
-        <span>
-          Reason <span className="muted">(needed to reject, kept in the audit log)</span>
-        </span>
-        <input className="input" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+        Reason
+        <input
+          className="input"
+          value={reason}
+          maxLength={500}
+          placeholder="Needed to reject, kept in the audit log"
+          onChange={(e) => setReason(e.target.value)}
+        />
       </label>
       {error && (
         <p role="alert" className="alert alert--start">
@@ -55,17 +83,12 @@ function PendingItem({ rec, onDecided }) {
         </p>
       )}
       <div className="rec__actions">
-        <button
-          type="button"
-          className="btn btn--primary"
-          disabled={busy || !rec.can_decide}
-          onClick={() => void decide('approved')}
-        >
+        <StatefulButton disabled={busy || !rec.can_decide} onClick={async () => mustSucceed(await decide('approved'))}>
           Approve
-        </button>
+        </StatefulButton>
         <button
           type="button"
-          className="btn"
+          className="btn btn--danger"
           disabled={busy || !rec.can_decide || !reason.trim()}
           onClick={() => void decide('rejected')}
         >
@@ -97,7 +120,7 @@ export function ApprovalsPage() {
         if (!current) return
         setError(null)
         setPending(open.items)
-        setDecided(recent.items.filter((r) => r.status !== 'pending').slice(0, 10))
+        setDecided(recent.items.filter((r) => r.status !== 'pending').slice(0, 20))
       })
       .catch((err) => current && setError(errorText(err)))
     return () => {
@@ -105,23 +128,23 @@ export function ApprovalsPage() {
     }
   }, [isApprover, reload])
 
+  const pendingPage = usePaged(pending ?? [], 3)
+  const decidedPage = usePaged(decided, 5)
+
   return (
     <div className="app">
-      <AppHeader />
       <main className="container page">
         <div className="page-head">
           <div className="page-head__title">
             <h1>Approvals</h1>
-            {user?.team_id && (
-              <p className="muted">Recommendations for {teamName(user.team_id)} waiting for your decision.</p>
-            )}
+            {user?.team_id && <span className="chip">{teamName(user.team_id)}</span>}
           </div>
         </div>
 
         {!isApprover && (
           <EmptyState
             message="Only team leads approve recommendations."
-            hint="Your role can follow recommendations in the Optimisation workspace."
+            hint="You can follow them on the Optimisation page."
           />
         )}
 
@@ -141,17 +164,15 @@ export function ApprovalsPage() {
                   <h2>Waiting for you ({pending.length})</h2>
                 </div>
                 {pending.length === 0 ? (
-                  <EmptyState
-                    message="Nothing to approve."
-                    hint="New drafts from the Optimisation Agent appear here."
-                  />
+                  <EmptyState message="Nothing to approve." />
                 ) : (
-                  <ul className="rows">
-                    {pending.map((r) => (
+                  <ul className="approvals">
+                    {pendingPage.pageItems.map((r) => (
                       <PendingItem key={r.id} rec={r} onDecided={() => setReload((n) => n + 1)} />
                     ))}
                   </ul>
                 )}
+                <Pager {...pendingPage.pager} />
               </section>
             )}
             {decided.length > 0 && (
@@ -160,7 +181,7 @@ export function ApprovalsPage() {
                   <h2>Recently decided</h2>
                 </div>
                 <div className="table-wrap">
-                  <table className="table">
+                  <table className="table table--stack">
                     <thead>
                       <tr>
                         <th>Anomaly</th>
@@ -171,21 +192,22 @@ export function ApprovalsPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {decided.map((r) => (
+                      {decidedPage.pageItems.map((r) => (
                         <tr key={r.id}>
-                          <td className="mono">{r.anomaly_id}</td>
-                          <td>{actionText(r)}</td>
-                          <td className="r">{moneyCents(r.estimated_savings)}</td>
-                          <td>
+                          <td data-label="Anomaly" className="mono">{r.anomaly_id}</td>
+                          <td data-label="Action" data-title>{actionText(r)}</td>
+                          <td data-label="Estimated saving" className="r">{moneyCents(r.estimated_savings)}</td>
+                          <td data-label="Status">
                             {STATUS_WORD[r.status]}
                             {r.decision_note && <span className="muted"> · “{r.decision_note}”</span>}
                           </td>
-                          <td className="muted">{r.decided_by ?? '—'}</td>
+                          <td data-label="Decided by" className="muted">{r.decided_by ?? '—'}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
+                <Pager {...decidedPage.pager} />
               </section>
             )}
           </>

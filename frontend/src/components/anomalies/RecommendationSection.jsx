@@ -9,7 +9,14 @@ import {
 import { moneyCents } from '../../format'
 import { actionText, STATUS_WORD } from './recommendationText'
 import { AgentTrace } from '../optimisation/AgentTrace'
+import { InfoTip } from '../ui/InfoTip'
+import { DotsLoader } from '../ui/Loaders'
+import { StatefulButton } from '../ui/StatefulButton'
 
+// A failed action must not end in the button's success tick.
+const mustSucceed = (ok) => {
+  if (!ok) throw new Error('failed')
+}
 const message = (err) => (err instanceof ApiError ? err.message : "Can't reach the API, or it took too long")
 
 // The latest recommendation for one anomaly: ask the agent for one, approve or reject it, run it.
@@ -40,8 +47,10 @@ export function RecommendationSection({ anomalyId, canDraft, traceOpen = false }
     setError(null)
     try {
       setLatest(await call())
+      return true
     } catch (err) {
       setError(message(err))
+      return false
     } finally {
       setBusy(null)
     }
@@ -49,7 +58,10 @@ export function RecommendationSection({ anomalyId, canDraft, traceOpen = false }
 
   return (
     <section aria-label="Recommendation" className="rec">
-      <h3>Recommendation</h3>
+      <div className="panel__title">
+        <h3>Recommendation</h3>
+        {latest && <span className="chip">{STATUS_WORD[latest.status]}</span>}
+      </div>
       {error && (
         <p role="alert" className="alert alert--start">
           {error}
@@ -59,44 +71,54 @@ export function RecommendationSection({ anomalyId, canDraft, traceOpen = false }
       {latest && (
         <>
           <p className="strong">{actionText(latest)}</p>
-          <p className="small">
-            {moneyCents(latest.estimated_savings)} {latest.savings_period === 'month' ? 'a month' : 'once'}
-            {latest.action === 'investigate' ? ' at stake' : ' estimated saving'}
+          <p className="rec__saving">
+            {moneyCents(latest.estimated_savings)}
+            <span>
+              {latest.savings_period === 'month' ? 'a month' : 'once'}
+              {latest.action === 'investigate' ? ', at stake' : ', estimated saving'}
+            </span>
+            {latest.savings_basis && <InfoTip label="How this amount was worked out">{latest.savings_basis}</InfoTip>}
           </p>
-          <p className="muted small">{latest.savings_basis}</p>
-          <p className="small">{latest.explanation}</p>
-          <p className="muted small">Explanation written by AI. Check it against the figures above.</p>
+          {latest.explanation && (
+            <div className="ai-note">
+              <span className="ai-note__tag" title="Written by AI. Check it against the figures.">AI</span>
+              <p>{latest.explanation}</p>
+            </div>
+          )}
           <AgentTrace evidence={latest.evidence} open={traceOpen} />
-          <p className="small">
-            <span className="strong">{STATUS_WORD[latest.status]}</span>
-            {latest.decided_by && ` · decided by ${latest.decided_by}`}
-            {latest.decision_note && ` · “${latest.decision_note}”`}
-          </p>
+          {(latest.decided_by || latest.decision_note) && (
+            <p className="muted">
+              {latest.decided_by && `Decided by ${latest.decided_by}`}
+              {latest.decision_note && ` · “${latest.decision_note}”`}
+            </p>
+          )}
         </>
       )}
 
       {latest?.can_decide && (
         <>
           <label className="field">
-            <span>
-              Reason <span className="muted">(for a rejection)</span>
-            </span>
-            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} className="input" />
+            Reason
+            <input
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              maxLength={500}
+              className="input"
+              placeholder="Needed to reject"
+            />
           </label>
           <div className="rec__actions">
-            <button
-              type="button"
+            <StatefulButton
               disabled={busy !== null}
-              className="btn btn--primary"
-              onClick={() => run('Saving…', () => decideRecommendation(latest.id, 'approved', reason))}
+              onClick={async () => mustSucceed(await run('saving', () => decideRecommendation(latest.id, 'approved', reason)))}
             >
               Approve
-            </button>
+            </StatefulButton>
             <button
               type="button"
               disabled={busy !== null || !reason.trim()}
-              className="btn"
-              onClick={() => run('Saving…', () => decideRecommendation(latest.id, 'rejected', reason))}
+              className="btn btn--danger"
+              onClick={() => run('saving', () => decideRecommendation(latest.id, 'rejected', reason))}
             >
               Reject
             </button>
@@ -106,14 +128,12 @@ export function RecommendationSection({ anomalyId, canDraft, traceOpen = false }
 
       {latest?.can_execute && (
         <div className="rec__actions">
-          <button
-            type="button"
+          <StatefulButton
             disabled={busy !== null}
-            className="btn btn--primary"
-            onClick={() => run('Running…', () => executeRecommendation(latest.id))}
+            onClick={async () => mustSucceed(await run('running', () => executeRecommendation(latest.id)))}
           >
             Carry out (simulated)
-          </button>
+          </StatefulButton>
         </div>
       )}
 
@@ -122,19 +142,15 @@ export function RecommendationSection({ anomalyId, canDraft, traceOpen = false }
           <button
             type="button"
             disabled={busy !== null}
-            className="btn"
-            onClick={() => run('The agent is working, about 20 seconds…', () => draftRecommendation(anomalyId))}
+            className="btn btn--accent"
+            onClick={() => run('drafting', () => draftRecommendation(anomalyId))}
           >
             {latest ? 'Draft a new one' : 'Draft a recommendation'}
           </button>
         </div>
       )}
-      {loaded && !latest && !canDraft && <p className="muted small">No recommendation yet.</p>}
-      {busy && (
-        <p role="status" className="muted small">
-          {busy}
-        </p>
-      )}
+      {loaded && !latest && !canDraft && <p className="muted">No recommendation yet.</p>}
+      {busy === 'drafting' && <DotsLoader label="The agent is investigating, about 30 seconds…" />}
     </section>
   )
 }

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { fetchSavings } from '../../api'
 import { moneyCents, teamName } from '../../format'
 import { EmptyState, ErrorBox, Loading } from '../PageStates'
+import { InfoTip } from '../ui/InfoTip'
 
 // "$120 / month + $12 one-off": the two kinds of saving are never added together.
 function amount(f) {
@@ -49,7 +50,9 @@ export function SavingsPanel({ showTeams }) {
       <div className="panel__head">
         <div className="panel__title">
           <h2>Optimisation savings</h2>
-          <p className="muted small">Estimated savings of the agent's recommendations, all time (not filtered)</p>
+          <InfoTip label="About optimisation savings">
+            Estimated savings of the agent's recommendations, all time. The filters above don't apply.
+          </InfoTip>
         </div>
       </div>
 
@@ -59,7 +62,7 @@ export function SavingsPanel({ showTeams }) {
       {data && total === 0 && (
         <EmptyState
           message="No recommendations yet."
-          hint="Open an anomaly and draft a recommendation; its savings appear here once drafted."
+          hint="Draft one from an anomaly and its saving shows up here."
           action={
             <Link to="/anomalies" className="btn">
               Go to anomalies
@@ -75,8 +78,8 @@ export function SavingsPanel({ showTeams }) {
               <div className="fact" key={s.key}>
                 <dt>{s.label}</dt>
                 <dd className="fact__value">{amount(data[s.key])}</dd>
-                <dd className="fact__note">
-                  {count(data[s.key])} · {s.note}
+                <dd className="fact__note" title={s.note}>
+                  {count(data[s.key])}
                 </dd>
               </div>
             ))}

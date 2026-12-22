@@ -38,7 +38,7 @@ describe('BudgetsPage', () => {
     budgetsApi()
     renderAs(<BudgetsPage />, { route: '/budgets' })
     expect(await screen.findByRole('heading', { name: 'Untagged cost' })).toBeInTheDocument()
-    expect(screen.getByText('$12,000 = 4.8% of all spend')).toBeInTheDocument()
+    expect(screen.getByText('$12,000 · 4.8% of all spend')).toBeInTheDocument()
   })
 
   it('shows a team lead only their team, without untagged cost', async () => {

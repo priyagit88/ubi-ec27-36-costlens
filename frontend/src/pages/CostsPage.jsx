@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { ApiError, fetchCosts, fetchFilterOptions } from '../api'
 import { useAuth } from '../auth/AuthContext'
-import { AppHeader } from '../components/AppHeader'
-import { FIELD, FilterSelect, Pager, SearchBox } from '../components/lists/ListControls'
+import { FilterSelect, Pager, SearchBox } from '../components/lists/ListControls'
+import { DateRangePicker } from '../components/ui/DateRangePicker'
 import { ClearFiltersButton, EmptyState, ErrorBox, Loading } from '../components/PageStates'
 import { money, moneyCents, providerName, shortDate, teamName } from '../format'
 
@@ -80,6 +80,17 @@ export function CostsPage() {
     setSearchParams(next)
   }
 
+  // Both ends of the date range in one URL update.
+  function setRange(start, end) {
+    const next = new URLSearchParams(searchParams)
+    for (const [key, value] of [['start', start], ['end', end]]) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    next.delete('offset')
+    setSearchParams(next)
+  }
+
   const page = list?.page
   const items = page?.items ?? []
   // Sort and page aren't filters: with only those set, an empty list means there is no data at all.
@@ -87,92 +98,76 @@ export function CostsPage() {
 
   return (
     <div className="app">
-      <AppHeader />
       <main className="container page">
         <div className="page-head">
           <div className="page-head__title">
             <h1>Costs</h1>
-            <p className="muted">
-              Daily cost per team, environment and service from the Gold layer. Search, filter, sort and page through
-              every row.
-            </p>
           </div>
         </div>
 
-        <div className="toolbar">
+        <div className="toolbar toolbar--pills">
           <SearchBox
             label="Search"
             placeholder="Service, category, team or environment"
             value={filters.q ?? ''}
             onSearch={(q) => setParam('q', q)}
           />
-          <label className="field">
-            From
-            <input
-              type="date"
-              className={FIELD}
-              value={filters.start ?? ''}
+          <div className="toolbar__scroll">
+            <DateRangePicker
+              start={filters.start ?? ''}
+              end={filters.end ?? ''}
               min={options?.first_day ?? undefined}
               max={options?.last_day ?? undefined}
-              onChange={(e) => setParam('start', e.target.value)}
+              onChange={setRange}
             />
-          </label>
-          <label className="field">
-            To
-            <input
-              type="date"
-              className={FIELD}
-              value={filters.end ?? ''}
-              min={options?.first_day ?? undefined}
-              max={options?.last_day ?? undefined}
-              onChange={(e) => setParam('end', e.target.value)}
-            />
-          </label>
-          <FilterSelect
-            label="Provider"
-            value={filters.provider}
-            options={options?.providers ?? []}
-            format={providerName}
-            onChange={(v) => setParam('provider', v)}
-          />
-          {seesAllTeams && (
             <FilterSelect
-              label="Team"
-              value={filters.team}
-              options={options?.teams ?? []}
-              format={teamName}
-              onChange={(v) => setParam('team', v)}
+              label="Provider"
+              value={filters.provider}
+              options={options?.providers ?? []}
+              format={providerName}
+              onChange={(v) => setParam('provider', v)}
             />
+            {seesAllTeams && (
+              <FilterSelect
+                label="Team"
+                value={filters.team}
+                options={options?.teams ?? []}
+                format={teamName}
+                onChange={(v) => setParam('team', v)}
+              />
+            )}
+            <FilterSelect
+              label="Environment"
+              value={filters.environment}
+              options={options?.environments ?? []}
+              onChange={(v) => setParam('environment', v)}
+            />
+            <FilterSelect
+              label="Category"
+              value={filters.service_category}
+              options={options?.service_categories ?? []}
+              onChange={(v) => setParam('service_category', v)}
+            />
+            <FilterSelect
+              label="Service"
+              value={filters.service}
+              options={options?.services ?? []}
+              onChange={(v) => setParam('service', v)}
+            />
+            <FilterSelect
+              label="Sort"
+              value={filters.sort ?? 'date_desc'}
+              allLabel=""
+              options={Object.keys(SORTS)}
+              format={(v) => SORTS[v]}
+              onChange={(v) => setParam('sort', v === 'date_desc' ? null : v)}
+            />
+          </div>
+          {hasFilters && (
+            <button type="button" onClick={() => setSearchParams(new URLSearchParams())} className="link">
+              Reset filters
+            </button>
           )}
-          <FilterSelect
-            label="Environment"
-            value={filters.environment}
-            options={options?.environments ?? []}
-            onChange={(v) => setParam('environment', v)}
-          />
-          <FilterSelect
-            label="Category"
-            value={filters.service_category}
-            options={options?.service_categories ?? []}
-            onChange={(v) => setParam('service_category', v)}
-          />
-          <FilterSelect
-            label="Service"
-            value={filters.service}
-            options={options?.services ?? []}
-            onChange={(v) => setParam('service', v)}
-          />
-          <FilterSelect
-            label="Sort"
-            value={filters.sort ?? 'date_desc'}
-            allLabel=""
-            options={Object.keys(SORTS)}
-            format={(v) => SORTS[v]}
-            onChange={(v) => setParam('sort', v === 'date_desc' ? null : v)}
-          />
-          <button type="button" onClick={() => setSearchParams(new URLSearchParams())} className="link">
-            Reset filters
-          </button>
         </div>
 
         {error?.key === requestKey && (
@@ -200,7 +195,7 @@ export function CostsPage() {
               />
             ) : (
               <div className="table-wrap">
-                <table className="table">
+                <table className="table table--stack">
                   <thead>
                     <tr>
                       <th>Date</th>
@@ -214,16 +209,16 @@ export function CostsPage() {
                   <tbody>
                     {items.map((r, i) => (
                       <tr key={`${r.usage_date}-${r.provider}-${r.team}-${r.environment}-${r.service_name}-${i}`}>
-                        <td className="nowrap">{shortDate(r.usage_date)}</td>
-                        <td>
+                        <td data-label="Date" className="nowrap">{shortDate(r.usage_date)}</td>
+                        <td data-label="Team" data-title>
                           {teamName(r.team)} · {r.environment}
                         </td>
-                        <td>
+                        <td data-label="Service">
                           {r.service_name} <span className="muted">({r.service_category})</span>
                         </td>
-                        <td>{providerName(r.provider)}</td>
-                        <td className="r">{moneyCents(r.billed_cost)}</td>
-                        <td className="r muted">{moneyCents(r.effective_cost)}</td>
+                        <td data-label="Provider">{providerName(r.provider)}</td>
+                        <td data-label="Billed" className="r">{moneyCents(r.billed_cost)}</td>
+                        <td data-label="Effective" className="r muted">{moneyCents(r.effective_cost)}</td>
                       </tr>
                     ))}
                   </tbody>

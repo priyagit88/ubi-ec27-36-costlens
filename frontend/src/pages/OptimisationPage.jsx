@@ -2,16 +2,18 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { ApiError, fetchAnomalies, fetchAnomaly, fetchFilterOptions, fetchRecommendationPage } from '../api'
 import { useAuth } from '../auth/AuthContext'
-import { AppHeader } from '../components/AppHeader'
 import { SeverityBadge } from '../components/anomalies/Badges'
 import { RecommendationSection } from '../components/anomalies/RecommendationSection'
 import { actionText, STATUS_WORD } from '../components/anomalies/recommendationText'
-import { FilterSelect, SearchBox } from '../components/lists/ListControls'
+import { FilterSelect, Pager, SearchBox } from '../components/lists/ListControls'
 import { CommitmentSimulator } from '../components/optimisation/CommitmentSimulator'
 import { EmptyState, ErrorBox, Loading } from '../components/PageStates'
-import { moneyCents, providerName, shortDate, teamName } from '../format'
+import { InfoTip } from '../components/ui/InfoTip'
+import { moneyCents, shortDate, teamName } from '../format'
 
 const STATUSES = ['pending', 'approved', 'rejected', 'executed']
+const PICK_PAGE = 6
+const REC_PAGE = 8
 const errorText = (err) => (err instanceof Error ? err.message : String(err))
 
 // Optimisation workspace (assignment 6.1): pick an open anomaly, let the Optimisation Agent investigate it,
@@ -22,6 +24,8 @@ export function OptimisationPage() {
   const [params, setParams] = useSearchParams()
   const selectedId = params.get('id')
   const [q, setQ] = useState('')
+  const [pickOffset, setPickOffset] = useState(0)
+  const [recOffset, setRecOffset] = useState(0)
   const [anomalies, setAnomalies] = useState(null)
   const [anomalyError, setAnomalyError] = useState(null)
   const [recStatus, setRecStatus] = useState(undefined)
@@ -42,7 +46,7 @@ export function OptimisationPage() {
 
   useEffect(() => {
     let current = true
-    fetchAnomalies({ status: 'open', q: q || undefined, limit: '50' })
+    fetchAnomalies({ status: 'open', q: q || undefined, limit: String(PICK_PAGE), offset: String(pickOffset) })
       .then((page) => {
         if (current) {
           setAnomalies(page)
@@ -57,11 +61,11 @@ export function OptimisationPage() {
     return () => {
       current = false
     }
-  }, [q, reload, logout])
+  }, [q, pickOffset, reload, logout])
 
   useEffect(() => {
     let current = true
-    fetchRecommendationPage({ status: recStatus, limit: '20' })
+    fetchRecommendationPage({ status: recStatus, limit: String(REC_PAGE), offset: String(recOffset) })
       .then((page) => {
         if (current) {
           setRecs(page)
@@ -72,7 +76,7 @@ export function OptimisationPage() {
     return () => {
       current = false
     }
-  }, [recStatus, reload, selectedId])
+  }, [recStatus, recOffset, reload, selectedId])
 
   function select(id) {
     const next = new URLSearchParams(params)
@@ -97,15 +101,14 @@ export function OptimisationPage() {
 
   return (
     <div className="app">
-      <AppHeader />
       <main className="container page">
         <div className="page-head">
           <div className="page-head__title">
-            <h1>Optimisation workspace</h1>
-            <p className="muted">
+            <h1>Optimisation</h1>
+            <InfoTip label="How the agent works" align="start">
               The agent investigates an anomaly with its tools and drafts an action. Only the team's lead can approve
               it.
-            </p>
+            </InfoTip>
           </div>
         </div>
 
@@ -113,8 +116,12 @@ export function OptimisationPage() {
           <section className="panel" aria-label="Open anomalies">
             <div className="panel__head">
               <h2>Open anomalies</h2>
+              {anomalies && <span className="chip">{anomalies.total}</span>}
             </div>
-            <SearchBox label="Search" placeholder="Service, team or ID" value={q} onSearch={setQ} />
+            <SearchBox label="Search" placeholder="Service, team or ID" value={q} onSearch={(v) => {
+                setQ(v)
+                setPickOffset(0)
+              }} />
             {anomalyError && (
               <ErrorBox
                 title="Couldn't load anomalies"
@@ -140,19 +147,17 @@ export function OptimisationPage() {
                     >
                       <span className="strong">{a.service_name}</span>
                       <SeverityBadge severity={a.severity} />
-                      <span className="muted small">
-                        {teamName(a.team)} · {providerName(a.provider)} · {shortDate(a.usage_date)}
+                      <span className="muted">
+                        {teamName(a.team)} · {shortDate(a.usage_date)}
                       </span>
-                      <span className="small">{moneyCents(a.actual_cost)}</span>
+                      <span className="strong">{moneyCents(a.actual_cost)}</span>
                     </button>
                   </li>
                 ))}
               </ul>
             )}
-            {anomalies && anomalies.total > anomalies.items.length && (
-              <p className="muted small">
-                Showing the newest {anomalies.items.length} of {anomalies.total}. Search to narrow.
-              </p>
+            {anomalies && (
+              <Pager total={anomalies.total} limit={PICK_PAGE} offset={pickOffset} onOffset={setPickOffset} />
             )}
           </section>
 
@@ -160,7 +165,7 @@ export function OptimisationPage() {
             {!selectedId && (
               <EmptyState
                 message="Pick an anomaly on the left."
-                hint="Then ask the agent for a recommendation. Its step trace shows every tool it used."
+                hint="The agent's recommendation and its step trace show up here."
               />
             )}
             {selectedId && (
@@ -169,10 +174,9 @@ export function OptimisationPage() {
                   <div className="panel__title">
                     <h2>{selected ? `${selected.service_name}, ${teamName(selected.team)}` : selectedId}</h2>
                     {selected && (
-                      <p className="muted small">
-                        {providerName(selected.provider)} · {selected.environment} · {shortDate(selected.usage_date)} ·{' '}
-                        {moneyCents(selected.actual_cost)} against {moneyCents(selected.expected_cost)} expected
-                      </p>
+                      <span className="chip">
+                        {moneyCents(selected.actual_cost)} vs {moneyCents(selected.expected_cost)} expected
+                      </span>
                     )}
                   </div>
                   <a className="btn" href={`/anomalies?id=${encodeURIComponent(selectedId)}`}>
@@ -194,7 +198,7 @@ export function OptimisationPage() {
           <div className="panel__head">
             <div className="panel__title">
               <h2>Recommendations</h2>
-              <p className="muted small">{recs ? `${recs.total} in total` : ''}</p>
+              {recs && <span className="chip">{recs.total} in total</span>}
             </div>
             <FilterSelect
               label="Status"
@@ -202,7 +206,10 @@ export function OptimisationPage() {
               options={STATUSES}
               allLabel="All statuses"
               format={(s) => STATUS_WORD[s]}
-              onChange={(v) => setRecStatus(v)}
+              onChange={(v) => {
+                setRecStatus(v)
+                setRecOffset(0)
+              }}
             />
           </div>
           {recError && (
@@ -214,11 +221,11 @@ export function OptimisationPage() {
           )}
           {!recs && !recError && <Loading label="Loading recommendations…" />}
           {recs && recs.items.length === 0 && (
-            <EmptyState message="No recommendations yet." hint="Pick an anomaly above and ask the agent for one." />
+            <EmptyState message="No recommendations yet." />
           )}
           {recs && recs.items.length > 0 && (
             <div className="table-wrap">
-              <table className="table">
+              <table className="table table--stack">
                 <thead>
                   <tr>
                     <th>Anomaly</th>
@@ -232,25 +239,26 @@ export function OptimisationPage() {
                 <tbody>
                   {recs.items.map((r) => (
                     <tr key={r.id}>
-                      <td>
+                      <td data-label="Anomaly">
                         <button type="button" className="link" onClick={() => select(r.anomaly_id)}>
                           {r.anomaly_id}
                         </button>
                       </td>
-                      <td>{teamName(r.team)}</td>
-                      <td>{actionText(r)}</td>
-                      <td className="r">
+                      <td data-label="Team">{teamName(r.team)}</td>
+                      <td data-label="Action" data-title>{actionText(r)}</td>
+                      <td data-label="Estimated saving" className="r">
                         {moneyCents(r.estimated_savings)}{' '}
-                        <span className="muted small">{r.savings_period === 'month' ? 'a month' : 'once'}</span>
+                        <span className="muted">{r.savings_period === 'month' ? '/ month' : 'once'}</span>
                       </td>
-                      <td>{STATUS_WORD[r.status]}</td>
-                      <td className="muted">{r.created_by}</td>
+                      <td data-label="Status">{STATUS_WORD[r.status]}</td>
+                      <td data-label="Drafted by" className="muted">{r.created_by}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
+          {recs && <Pager total={recs.total} limit={REC_PAGE} offset={recOffset} onOffset={setRecOffset} />}
         </section>
 
         <CommitmentSimulator providers={providers} />

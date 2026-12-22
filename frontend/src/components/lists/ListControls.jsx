@@ -1,23 +1,17 @@
 import { useEffect, useState } from 'react'
+import { Dropdown } from '../ui/Dropdown'
 
 // Shared pieces of the list pages (Costs, Anomalies; decisions.md D-047): dropdown filter, search box, pager.
 
 export const FIELD = 'input'
 
+// A filter pill with an iOS-style menu (ui/Dropdown). `allLabel` is the "no filter" choice; pass "" for none.
 export function FilterSelect({ label, value, options, format, onChange, allLabel = 'All' }) {
-  return (
-    <label className="field">
-      {label}
-      <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} className={FIELD}>
-        {allLabel && <option value="">{allLabel}</option>}
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {format ? format(o) : o}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
+  const items = [
+    ...(allLabel ? [{ value: '', label: allLabel }] : []),
+    ...options.map((o) => ({ value: o, label: format ? format(o) : o })),
+  ]
+  return <Dropdown label={label} value={value ?? ''} options={items} onChange={onChange} placeholder={allLabel || ''} />
 }
 
 const SEARCH_DELAY_MS = 300
@@ -74,10 +68,10 @@ export function Pager({ total, limit, offset, onOffset }) {
           disabled={offset === 0}
           onClick={() => onOffset(Math.max(0, offset - limit))}
         >
-          ← Previous
+          Previous
         </button>
         <button type="button" className={button} disabled={last >= total} onClick={() => onOffset(offset + limit)}>
-          Next →
+          Next
         </button>
       </span>
     </nav>

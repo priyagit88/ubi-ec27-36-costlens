@@ -6,7 +6,9 @@ import { AgentTrace } from './AgentTrace'
 describe('AgentTrace', () => {
   it('lists every step with tool inputs, who called them, failures and why the run stopped', () => {
     render(<AgentTrace evidence={EVIDENCE} open />)
-    expect(screen.getByText(/2 model turns · 3 tool calls \(2 chosen by the model\) · 1 failed/)).toBeInTheDocument()
+    expect(screen.getByText('2 model turns')).toBeInTheDocument()
+    expect(screen.getByText('3 tool calls, 2 by the model')).toBeInTheDocument()
+    expect(screen.getByText('1 failed')).toBeInTheDocument()
     const steps = screen.getAllByRole('listitem')
     expect(steps).toHaveLength(7)
     expect(within(steps[0]).getByText(/asked for get_anomaly, get_resource_usage/)).toBeInTheDocument()

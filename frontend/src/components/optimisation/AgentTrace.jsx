@@ -82,7 +82,7 @@ export function AgentTrace({ evidence, open = false }) {
   const steps = evidence?.steps ?? []
   const calls = evidence?.tool_calls ?? []
   if (steps.length === 0 && calls.length === 0) {
-    return <p className="muted small">No step trace was stored for this recommendation.</p>
+    return <p className="muted">No step trace was stored for this recommendation.</p>
   }
   const byStep = new Map(calls.map((c) => [c.step, c]))
   const byModel = calls.filter((c) => c.called_by === 'model').length
@@ -94,11 +94,12 @@ export function AgentTrace({ evidence, open = false }) {
   return (
     <details className="trace" open={open}>
       <summary>
-        <span className="strong">Agent step trace</span>{' '}
-        <span className="muted">
-          {evidence?.model_turns ?? 0} model turns · {calls.length} tool calls ({byModel} chosen by the model)
-          {failed > 0 && ` · ${failed} failed`}
+        <span className="strong">Agent step trace</span>
+        <span className="chip">{evidence?.model_turns ?? 0} model turns</span>
+        <span className="chip" title="Tool calls chosen by the model">
+          {calls.length} tool calls, {byModel} by the model
         </span>
+        {failed > 0 && <span className="chip trace__bad">{failed} failed</span>}
       </summary>
       <ol className="trace__list">
         {shown.map((step, i) => (
@@ -109,16 +110,19 @@ export function AgentTrace({ evidence, open = false }) {
           />
         ))}
       </ol>
-      {limits && (
-        <p className="muted small">
-          Limits: {limits.max_model_turns} model turns, {limits.max_tool_calls} tool calls, {limits.timeout_seconds} s.
-          The action and the amount come from fixed rules; the agent can only draft, a team lead approves.
-        </p>
-      )}
       {(evidence?.policies?.length ?? 0) > 0 && (
-        <p className="small">
-          <span className="strong">Policies cited:</span>{' '}
-          {evidence.policies.map((p) => `${p.title}, ${p.section}`).join('; ')}
+        <div className="panel__title">
+          <span className="strong">Policies cited</span>
+          {evidence.policies.map((p) => (
+            <span key={`${p.title}-${p.section}`} className="chip chip--accent">
+              {p.title}, {p.section}
+            </span>
+          ))}
+        </div>
+      )}
+      {limits && (
+        <p className="muted" title="The action and the amount come from fixed rules; a team lead approves.">
+          Limits: {limits.max_model_turns} model turns, {limits.max_tool_calls} tool calls, {limits.timeout_seconds} s
         </p>
       )}
     </details>

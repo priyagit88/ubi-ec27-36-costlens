@@ -1,6 +1,7 @@
 /* eslint-disable react/only-export-components -- test-only helpers; the dev server never hot-reloads this file */
 // Shared test helpers: render a component as a logged-in user, and fake the API.
-import { render } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { vi } from 'vitest'
 import { AuthContext } from '../auth/AuthContext'
@@ -80,4 +81,15 @@ export function fakeApi(handler) {
   })
   vi.stubGlobal('fetch', mock)
   return mock
+}
+
+// The filter pills (ui/Dropdown): the button is named "<label>: <current choice>".
+export const filterButton = (label) => screen.getByRole('button', { name: new RegExp(`^${label}: `) })
+export const queryFilterButton = (label) => screen.queryByRole('button', { name: new RegExp(`^${label}: `) })
+
+// Opens a filter pill and picks an option by its visible text, as a user would.
+export async function pickOption(label, optionName) {
+  await userEvent.click(filterButton(label))
+  const list = screen.getByRole('listbox', { name: label })
+  await userEvent.click(await within(list).findByRole('option', { name: optionName }))
 }

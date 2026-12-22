@@ -49,7 +49,7 @@ export function DailyCostChart({ items }) {
   )
 
   return (
-    <ChartCard title="Daily cost" subtitle="Cost per day, by cloud provider" table={table}>
+    <ChartCard title="Daily cost" table={table}>
       {rows.length === 0 ? (
         <p className="empty muted">No costs match these filters.</p>
       ) : (

@@ -40,8 +40,8 @@ describe('LoginPage', () => {
 
   it('fills in the email when a demo account is clicked', async () => {
     renderAs(<LoginPage />, { user: null, route: '/login' })
-    await userEvent.click(screen.getByRole('button', { name: 'lead.payments@costlens.example' }))
-    expect(screen.getByLabelText('Email')).toHaveValue('lead.payments@costlens.example')
+    await userEvent.click(screen.getByRole('button', { name: 'Team lead' }))
+    expect(screen.getByLabelText('Email')).toHaveValue('lead.data-platform@costlens.example')
   })
 
   it('sends an already logged-in user straight on', () => {
