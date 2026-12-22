@@ -23,14 +23,39 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql.base import ischema_names
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.types import UserDefinedType
 
 ROLES = ("admin", "finops", "team_lead", "viewer")
 SEVERITIES = ("medium", "high", "critical")
 ANOMALY_STATUSES = ("open", "acknowledged", "resolved")
 RUN_STATUSES = ("running", "succeeded", "failed")
+RECOMMENDATION_STATUSES = ("pending", "approved", "rejected", "executed")
+
+
+class Vector(UserDefinedType):
+    """pgvector's `vector(n)` column, without an extra dependency: values travel as "[1.0,2.0,...]"."""
+
+    cache_ok = True
+
+    def __init__(self, dim: int | None = None):
+        self.dim = int(dim) if dim else None
+
+    def get_col_spec(self, **kwargs) -> str:
+        return f"vector({self.dim})" if self.dim else "vector"
+
+    def bind_processor(self, dialect):
+        return lambda value: None if value is None else "[" + ",".join(map(str, value)) + "]"
+
+    def result_processor(self, dialect, coltype):
+        return lambda value: None if value is None else [float(x) for x in value[1:-1].split(",")]
+
+
+ischema_names["vector"] = Vector      # so reading the live schema recognises the column type
 
 
 class Base(DeclarativeBase):
@@ -87,11 +112,11 @@ class DailyTeamCost(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     usage_date: Mapped[date] = mapped_column(Date, index=True)
     provider: Mapped[str] = mapped_column(String(20))
-    team: Mapped[str] = mapped_column(String(50))
-    environment: Mapped[str] = mapped_column(String(20))
-    cost_center: Mapped[str] = mapped_column(String(20))
-    service_name: Mapped[str] = mapped_column(String(100))
-    service_category: Mapped[str] = mapped_column(String(50))
+    team: Mapped[str] = mapped_column(String(100))
+    environment: Mapped[str] = mapped_column(String(50))
+    cost_center: Mapped[str] = mapped_column(String(100))
+    service_name: Mapped[str] = mapped_column(String(200))
+    service_category: Mapped[str] = mapped_column(String(100))
     billed_cost: Mapped[Decimal] = mapped_column(Numeric(14, 6))            # Gold rounds to 6 decimals
     effective_cost: Mapped[Decimal] = mapped_column(Numeric(14, 6))
     line_count: Mapped[int] = mapped_column(Integer)
@@ -112,11 +137,11 @@ class CostAnomaly(Base):
     usage_date: Mapped[date] = mapped_column(Date, index=True)
     day_type: Mapped[str] = mapped_column(String(10))                       # weekday | weekend
     provider: Mapped[str] = mapped_column(String(20))
-    team: Mapped[str] = mapped_column(String(50))
-    environment: Mapped[str] = mapped_column(String(20))
-    cost_center: Mapped[str] = mapped_column(String(20))
-    service_name: Mapped[str] = mapped_column(String(100))
-    service_category: Mapped[str] = mapped_column(String(50))
+    team: Mapped[str] = mapped_column(String(100))
+    environment: Mapped[str] = mapped_column(String(50))
+    cost_center: Mapped[str] = mapped_column(String(100))
+    service_name: Mapped[str] = mapped_column(String(200))
+    service_category: Mapped[str] = mapped_column(String(100))
     actual_cost: Mapped[Decimal] = mapped_column(Numeric(14, 4))
     expected_cost: Mapped[Decimal] = mapped_column(Numeric(14, 4))
     baseline_std: Mapped[Decimal] = mapped_column(Numeric(14, 4))
@@ -209,25 +234,93 @@ class BillingFocus(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     line_item_id: Mapped[str] = mapped_column(String(40))                   # x_LineItemId
     provider: Mapped[str] = mapped_column(String(20))
-    provider_name: Mapped[str] = mapped_column(String(50))
-    billing_account_id: Mapped[str] = mapped_column(String(50))
-    sub_account_id: Mapped[str] = mapped_column(String(100))
+    provider_name: Mapped[str] = mapped_column(String(100))
+    billing_account_id: Mapped[str] = mapped_column(String(200))
+    sub_account_id: Mapped[str] = mapped_column(String(200))
     charge_period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     charge_period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    charge_category: Mapped[str] = mapped_column(String(30))
-    charge_description: Mapped[str | None] = mapped_column(String(200))
-    service_name: Mapped[str] = mapped_column(String(100))
-    service_category: Mapped[str] = mapped_column(String(50))
-    resource_id: Mapped[str | None] = mapped_column(String(300), index=True)
-    region_id: Mapped[str | None] = mapped_column(String(50))
-    consumed_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
-    consumed_unit: Mapped[str | None] = mapped_column(String(30))
+    charge_category: Mapped[str] = mapped_column(String(50))
+    charge_description: Mapped[str | None] = mapped_column(String(1000))
+    service_name: Mapped[str] = mapped_column(String(200))
+    service_category: Mapped[str] = mapped_column(String(100))
+    resource_id: Mapped[str | None] = mapped_column(String(1024), index=True)
+    region_id: Mapped[str | None] = mapped_column(String(100))
+    consumed_quantity: Mapped[Decimal | None] = mapped_column(Numeric(30, 6))
+    consumed_unit: Mapped[str | None] = mapped_column(String(100))
     billed_cost: Mapped[Decimal] = mapped_column(Numeric(14, 6))
     effective_cost: Mapped[Decimal] = mapped_column(Numeric(14, 6))
     billing_currency: Mapped[str] = mapped_column(String(3))
     tags: Mapped[dict | None] = mapped_column(JSONB)
-    x_team: Mapped[str] = mapped_column(String(50))
-    x_environment: Mapped[str] = mapped_column(String(20))
-    x_cost_center: Mapped[str] = mapped_column(String(20))
-    x_source_file: Mapped[str] = mapped_column(String(200))
+    x_team: Mapped[str] = mapped_column(String(100))
+    x_environment: Mapped[str] = mapped_column(String(50))
+    x_cost_center: Mapped[str] = mapped_column(String(100))
+    x_source_file: Mapped[str] = mapped_column(String(300))
     period: Mapped[str] = mapped_column(String(30))
+
+
+class PolicyChunk(Base):
+    """One section of a policy document with its embedding (ai/policy.py). Rebuilt when the text changes."""
+
+    __tablename__ = "policy_chunks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    doc_id: Mapped[str] = mapped_column(String(50), index=True)    # the search's metadata filter
+    doc_title: Mapped[str] = mapped_column(String(100))
+    section: Mapped[str] = mapped_column(String(100))
+    content: Mapped[str] = mapped_column(Text)
+    corpus_hash: Mapped[str] = mapped_column(String(64))
+    embedding: Mapped[list[float]] = mapped_column(Vector(768))
+
+
+class ResourceUsage(Base):
+    """Daily utilisation per resizable resource, loaded by the pipeline's publish stage."""
+
+    __tablename__ = "resource_usage"
+    __table_args__ = (Index("ix_resource_usage_resource_date", "resource_id", "usage_date"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    provider: Mapped[str] = mapped_column(String(20))
+    resource_id: Mapped[str] = mapped_column(String(1024))
+    usage_date: Mapped[date] = mapped_column(Date)
+    size: Mapped[str] = mapped_column(String(30))
+    cpu_avg_pct: Mapped[float] = mapped_column(Float)
+    cpu_p95_pct: Mapped[float] = mapped_column(Float)
+    memory_avg_pct: Mapped[float] = mapped_column(Float)
+    hours_running: Mapped[float] = mapped_column(Float)
+    period: Mapped[str] = mapped_column(String(30))
+
+
+class Recommendation(Base):
+    """A drafted optimisation action and its approval. anomaly_id is not a foreign key: the pipeline may
+    drop an anomaly on a re-run, and the decision history has to stay."""
+
+    __tablename__ = "recommendations"
+    __table_args__ = (
+        CheckConstraint(f"status IN {RECOMMENDATION_STATUSES}", name="ck_recommendations_status"),
+        CheckConstraint("status = 'pending' OR decided_by IS NOT NULL", name="ck_recommendations_decided"),
+        Index("uq_recommendations_open", "anomaly_id", unique=True,
+              postgresql_where=text("status IN ('pending', 'approved')")),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    anomaly_id: Mapped[str] = mapped_column(String(20))
+    team: Mapped[str] = mapped_column(String(100))
+    provider: Mapped[str] = mapped_column(String(20))
+    service_name: Mapped[str] = mapped_column(String(200))
+    resource_id: Mapped[str | None] = mapped_column(String(1024))
+    action: Mapped[str] = mapped_column(String(20))
+    current_size: Mapped[str | None] = mapped_column(String(30))
+    target_size: Mapped[str | None] = mapped_column(String(30))
+    estimated_savings: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    savings_period: Mapped[str] = mapped_column(String(10))
+    savings_basis: Mapped[str] = mapped_column(Text)
+    explanation: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[dict] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(String(20), server_default="pending")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    executed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

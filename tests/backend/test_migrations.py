@@ -22,7 +22,8 @@ pytestmark = pytest.mark.skipif(not TEST_URL, reason="TEST_DATABASE_URL not set 
 
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "backend" / "alembic.ini"
 TABLES = {"teams", "users", "budgets", "daily_team_cost", "cost_anomalies", "dq_results", "pipeline_runs",
-          "audit_log", "billing_focus"}
+          "audit_log", "billing_focus",
+          "policy_chunks", "resource_usage", "recommendations"}
 
 
 @pytest.fixture(scope="module")

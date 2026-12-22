@@ -98,7 +98,8 @@ def api():
         seed(session, "pw")
         session.execute(DailyTeamCost.__table__.insert(), ROWS)
         session.commit()
-        users = {u.role: u for u in session.scalars(select(User))}
+        users = {u.role: u for u in session.scalars(select(User))
+                 if u.role != "team_lead" or u.team_id == "payments"}
 
     def test_db():
         with Session(engine) as session:
@@ -262,3 +263,40 @@ def test_list_respects_team_visibility(api):
     assert api("viewer", "/costs", team="payments").status_code == 403
     assert api("finops", "/costs", start="2026-09-05", end="2026-09-01").status_code == 422
     assert api("finops", "/costs", sort="name").status_code == 422
+
+
+# ---------- FR-S01 commitment discount simulation ----------
+
+def test_commitment_replay_rules():
+    from app.services.costs import _replay
+
+    assert _replay([100.0] * 4, 100.0, 0.3) == (pytest.approx(280.0), pytest.approx(1.0))
+    paid, used = _replay([100.0] * 4, 150.0, 0.3)          # over-committed: a third is never used
+    assert paid == pytest.approx(420.0) and used == pytest.approx(2 / 3)
+    assert _replay([100.0, 0.0], 0.0, 0.3) == (pytest.approx(100.0), 0.0)
+
+
+@needs_db
+def test_commitment_simulation_reconciles_with_compute_spend(api):
+    last = START + timedelta(days=9)
+    body = api("finops", "/costs/commitment-simulation", window_days="7", coverage="0.5",
+               discount_pct="30").json()
+    assert (body["window_start"], body["window_end"], body["days"]) == (
+        str(last - timedelta(days=6)), str(last), 7)
+    assert body["on_demand_cost"] == expected(service_category="Compute", start=last - timedelta(days=6))
+    # half the average day is always used, so: savings = 30% of the commitment, utilisation 100%
+    assert body["utilisation"] == 1.0
+    assert body["savings"] == pytest.approx(body["on_demand_cost"] * 0.5 * 0.3, abs=0.02)
+    assert body["cost_with_commitment"] == pytest.approx(body["on_demand_cost"] - body["savings"], abs=0.01)
+    assert len(body["curve"]) == 31 and body["curve"][0]["monthly_savings"] == 0
+    assert 0 < body["recommended_coverage"] <= 1.5 and "Estimate" in body["note"]
+
+
+@needs_db
+def test_commitment_simulation_scope_and_validation(api):
+    own = api("team_lead", "/costs/commitment-simulation", window_days="10").json()
+    assert own["on_demand_cost"] == expected(service_category="Compute", team="payments")
+    assert api("team_lead", "/costs/commitment-simulation", team="checkout").status_code == 403
+    assert api("finops", "/costs/commitment-simulation", coverage="2").status_code == 422
+    empty = api("finops", "/costs/commitment-simulation", provider="gcp").json()
+    assert empty["days"] == 0 and empty["curve"] == []

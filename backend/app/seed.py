@@ -49,6 +49,9 @@ DEMO_USERS = [
     {"email": "finops@costlens.example", "full_name": "Fin Ops", "role": "finops", "team_id": None},
     {"email": "lead.payments@costlens.example", "full_name": "Pat Lead", "role": "team_lead",
      "team_id": "payments"},
+    # One lead per other team: only a team's own lead can approve its recommendations.
+    *[{"email": f"lead.{t['id']}@costlens.example", "full_name": f"{t['name']} Lead", "role": "team_lead",
+       "team_id": t["id"]} for t in TEAMS if t["id"] != "payments"],
     {"email": "viewer.checkout@costlens.example", "full_name": "Vic Viewer", "role": "viewer",
      "team_id": "checkout"},
 ]

@@ -4,3 +4,5 @@ pyarrow==26.0.1
 # Publish stage writes to PostgreSQL (same versions as the backend, decisions.md D-038).
 sqlalchemy==2.1.9
 psycopg[binary]==3.3.9
+# S3 storage adapter and the Lambda handler (PIPELINE_STORAGE=s3); local runs never import it.
+boto3==1.45.6

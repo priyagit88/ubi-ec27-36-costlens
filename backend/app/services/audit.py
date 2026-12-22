@@ -16,6 +16,10 @@ from app.services.listing import paginate
 
 # Action names, kept here so the strings are spelled the same everywhere.
 ANOMALY_STATUS_CHANGED = "anomaly.status_changed"
+RECOMMENDATION_CREATED = "recommendation.created"
+RECOMMENDATION_APPROVED = "recommendation.approved"
+RECOMMENDATION_REJECTED = "recommendation.rejected"
+RECOMMENDATION_EXECUTED = "recommendation.executed"
 
 
 def record(db: Session, user: User, action: str, entity_type: str, entity_id: str,

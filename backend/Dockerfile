@@ -12,6 +12,9 @@ COPY backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 
 COPY backend/ backend/
+# The shared AI package (ai/llm.py, later the policy search and the agent); PYTHONPATH makes `import ai` work.
+COPY ai/ ai/
+ENV PYTHONPATH=/srv
 
 # Don't run the app as root inside the container.
 RUN useradd --create-home appuser

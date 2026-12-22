@@ -19,7 +19,7 @@ htmlcov/
 node_modules/
 frontend/dist/
 frontend/coverage/
-
+.hallmark
 # Generated data (commit only data/sample/)
 data/*
 !data/sample/
@@ -30,3 +30,6 @@ data/*
 Thumbs.db
 .idea/
 .vscode/
+
+# Test screenshots (kept local)
+docs/screenshots/

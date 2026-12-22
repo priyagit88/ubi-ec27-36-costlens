@@ -5,3 +5,5 @@ pytest==9.2.0
 pytest-cov==7.1.0
 httpx==0.29.0
 ruff==0.17.6
+# In-memory S3 for the storage adapter and Lambda handler tests (no AWS account needed).
+moto[s3]==5.2.7

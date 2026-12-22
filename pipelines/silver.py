@@ -172,6 +172,103 @@ def map_azure(raw: pd.DataFrame, source_file: str) -> pd.DataFrame:
     return _finish(out, source_file)
 
 
+# FOCUS tag keys we already know, mapped to the three tags the rest of the pipeline reads. Keys are
+# normalised first, so "CostCenter" is "cost-center" and " org" is "org". First non-empty name wins.
+FOCUS_TAG_ALIASES = {"team": ("team", "business_unit", "business-unit", "org", "owner"),
+                     "environment": ("environment", "env", "stage"),
+                     "cost-center": ("cost-center", "cost department", "application", "project")}
+
+ENVIRONMENT_ALIASES = {"production": "prod", "prd": "prod", "development": "dev", "staging": "stage",
+                       "testing": "test", "qa": "test"}
+
+# ProviderName as written in an export -> the short key used for partitions and in the app.
+PROVIDER_KEYS = {
+    "aws": "aws", "amazonwebservices": "aws", "amazon": "aws",
+    "azure": "azure", "microsoft": "azure", "microsoftazure": "azure",
+    "googlecloud": "gcp", "googlecloudplatform": "gcp", "gcp": "gcp", "google": "gcp",
+    "oracle": "oracle", "oraclecloudinfrastructure": "oracle", "oci": "oracle",
+    "alibabacloud": "alibaba", "ibmcloud": "ibm",
+}
+
+
+def provider_key(name: str) -> str:
+    """'Microsoft' -> 'azure', 'Google Cloud' -> 'gcp'; an unknown name becomes its letters and digits."""
+    squashed = re.sub(r"[^a-z0-9]+", "", str(name).lower())
+    return PROVIDER_KEYS.get(squashed, squashed[:20] or "unknown")
+
+
+def _focus_tags(raw_tags: str) -> str:
+    tags = {normalise_tag_key(k): v for k, v in _parse_azure_tags(raw_tags).items()}
+    for target, names in FOCUS_TAG_ALIASES.items():
+        for name in names:
+            if str(tags.get(name, "")).strip():
+                tags[target] = tags[name]
+                break
+    if "environment" in tags:          # "Production" / "prod", "Development" / "dev": one spelling each
+        env = str(tags["environment"]).strip().lower()
+        tags["environment"] = ENVIRONMENT_ALIASES.get(env, env)
+    return _tags_json(tags)
+
+
+def _focus_time(values: pd.Series) -> pd.Series:
+    """FOCUS dates are ISO 8601: '2024-09-17 15:00:00', '2024-09-17T15:00:00Z' and offsets all work.
+    No zone means UTC. Unreadable values become NaT and fail the period check."""
+    return pd.to_datetime(values, utc=True, errors="coerce", format="ISO8601")
+
+
+def _focus_line_ids(raw: pd.DataFrame, provider: pd.Series) -> pd.Series:
+    """'<provider key>-<Id>'. Rows without an Id get a stable hash of the whole row instead, so re-runs
+    give the same ids. A repeated Id is left alone: the duplicate check reports it."""
+    keys = provider.map(provider_key)
+    ids = raw["Id"].str.strip() if "Id" in raw else pd.Series([""] * len(raw), index=raw.index)
+    blank = ids == ""
+    if blank.any():
+        rows = raw.loc[blank].astype(str).agg("|".join, axis=1)
+        ids = ids.copy()
+        ids[blank] = "h" + rows.map(lambda r: hashlib.sha256(r.encode()).hexdigest()[:20])
+    return (keys + "-" + ids).str.slice(0, 40)
+
+
+def map_focus(raw: pd.DataFrame, source_file: str) -> pd.DataFrame:
+    """A file that is already FOCUS (any provider): keep the columns it has, fill the rest.
+
+    Real FOCUS exports hold literal NULL for missing values and a Tags JSON column (or none at all), so
+    both are handled. Team is the business_unit tag, cost centre the application tag.
+    """
+    raw = raw.replace("NULL", "")
+
+    def col(name: str) -> pd.Series:
+        return raw[name] if name in raw else pd.Series([""] * len(raw), index=raw.index)
+
+    provider = col("ProviderName").replace("", "unknown")
+    out = pd.DataFrame(
+        {
+            "x_LineItemId": _focus_line_ids(raw, provider),
+            "ProviderName": provider,
+            "BillingAccountId": col("BillingAccountId"),
+            "SubAccountId": col("SubAccountId"),
+            "ChargePeriodStart": _focus_time(col("ChargePeriodStart")),
+            "ChargePeriodEnd": _focus_time(col("ChargePeriodEnd")),
+            "ChargeCategory": col("ChargeCategory"),
+            "ChargeDescription": col("ChargeDescription"),
+            "ServiceName": col("ServiceName"),
+            "ResourceId": col("ResourceId"),
+            "RegionId": col("RegionId"),
+            "ConsumedQuantity": pd.to_numeric(col("ConsumedQuantity"), errors="coerce"),
+            "ConsumedUnit": col("ConsumedUnit"),
+            "BilledCost": pd.to_numeric(col("BilledCost"), errors="coerce"),
+            "EffectiveCost": pd.to_numeric(col("EffectiveCost"), errors="coerce"),
+            "BillingCurrency": col("BillingCurrency"),
+        }
+    )
+    out["Tags"] = col("Tags").map(_focus_tags)
+    out = _finish(out, source_file)
+    if "ServiceCategory" in raw:                       # the file's own category wins over our lookup
+        given = raw["ServiceCategory"]
+        out["ServiceCategory"] = given.where(given != "", out["ServiceCategory"])
+    return out
+
+
 def _finish(df: pd.DataFrame, source_file: str) -> pd.DataFrame:
     df["ServiceCategory"] = df["ServiceName"].map(SERVICE_CATEGORY).fillna("Other")
     df["x_SourceFile"] = source_file          # lineage: which Bronze file each row came from
@@ -180,6 +277,13 @@ def _finish(df: pd.DataFrame, source_file: str) -> pd.DataFrame:
 
 
 MAPPERS = {"aws": map_aws, "azure": map_azure}
+
+
+def mapper_for(provider: str, raw: pd.DataFrame):
+    """A Bronze file that already has FOCUS column names is mapped as FOCUS, whatever the provider."""
+    if "BilledCost" in raw.columns and "ServiceName" in raw.columns:
+        return map_focus
+    return MAPPERS[provider]
 
 
 # --- run ---------------------------------------------------------------------------------------------
@@ -207,7 +311,7 @@ def build_silver(
     results = {}
     for provider in providers:
         raw, source_key = read_bronze(storage, provider, period)
-        df = MAPPERS[provider](raw, source_key)
+        df = mapper_for(provider, raw)(raw, source_key)
         buffer = io.BytesIO()
         df.to_parquet(buffer, index=False)
         storage.delete_prefix(f"silver/billing_focus/provider={provider}/period={period}")

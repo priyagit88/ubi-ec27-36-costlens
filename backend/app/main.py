@@ -1,14 +1,29 @@
 """FastAPI entry point. Routers are added per domain area as the project grows."""
 
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.observability import REQUEST_ID_HEADER, install_request_handling, setup_logging
-from app.routers import anomalies, audit, auth, budgets, costs, health, pipeline
+from app.routers import (
+    anomalies,
+    assistant,
+    audit,
+    auth,
+    budgets,
+    costs,
+    health,
+    pipeline,
+    recommendations,
+)
 
 settings = get_settings()
 setup_logging(settings.log_level)
+if settings.secret_is_placeholder:
+    logging.getLogger("app").warning("JWT_SECRET is a placeholder: fine for a demo, never for a deployment "
+                                      "(set APP_ENV=production to make this an error)")
 
 app = FastAPI(
     title="CostLens API",
@@ -37,3 +52,5 @@ app.include_router(anomalies.router)
 app.include_router(budgets.router)
 app.include_router(pipeline.router)
 app.include_router(audit.router)
+app.include_router(assistant.router)
+app.include_router(recommendations.router)

@@ -73,6 +73,14 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(line, default=str)
 
 
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",       # API answers hold cost data and tokens: never cache them
+}
+
+
 def setup_logging(level: str = "INFO") -> None:
     """Send all logs (ours and uvicorn's) as JSON lines to stdout."""
     handler = logging.StreamHandler(sys.stdout)
@@ -119,6 +127,8 @@ def install_request_handling(app: FastAPI) -> None:
                 log.exception("unhandled error", extra={"method": request.method, "path": request.url.path})
                 response = _error(500, "Internal server error", request_id)
             response.headers[REQUEST_ID_HEADER] = request_id
+            for name, value in SECURITY_HEADERS.items():       # browser hardening on every API answer
+                response.headers.setdefault(name, value)
             duration_ms = round((time.perf_counter() - start) * 1000, 1)
             status = response.status_code
             if request.url.path.startswith("/health"):
@@ -146,6 +156,8 @@ def install_request_handling(app: FastAPI) -> None:
     async def service_error(request: Request, exc: ServiceError) -> JSONResponse:
         # Errors raised by the service layer (not found, not allowed, ...) carry their own status code.
         headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
+        if retry_after := getattr(exc, "retry_after", None):
+            headers = {"Retry-After": str(retry_after)}
         return _error(exc.status_code, exc.detail, getattr(request.state, "request_id", None), headers)
 
     @app.exception_handler(RequestValidationError)

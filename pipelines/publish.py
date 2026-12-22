@@ -6,10 +6,11 @@ What is loaded:
     gold/cost_anomalies       -> cost_anomalies
     quality/dq_results        -> dq_results
     quality/pipeline_runs/*   -> pipeline_runs   (run history, upserted by run_id)
+    bronze/usage              -> resource_usage  (utilisation metrics, read by the Optimisation Agent)
 
 Idempotent: everything happens inside ONE transaction, so re-runs give identical tables and a failure
 leaves the previous data untouched. Per provider + period:
-    billing_focus, daily_team_cost, dq_results -> old rows deleted, new rows inserted
+    billing_focus, daily_team_cost, resource_usage, dq_results -> old rows deleted, new rows inserted
     cost_anomalies              -> upserted by anomaly_id: the numbers are refreshed, but the review status
                                    users set in the app (status, note, ...) is kept; anomalies the detector
                                    no longer finds are deleted (decisions.md D-040)
@@ -22,6 +23,7 @@ is skipped. Manual run:
 """
 
 import argparse
+import io
 import json
 import os
 from datetime import date, datetime
@@ -39,7 +41,8 @@ from pipelines.storage import StorageAdapter, get_storage
 
 log = get_logger("publish")
 
-TABLES = ["billing_focus", "daily_team_cost", "cost_anomalies", "dq_results", "pipeline_runs"]
+TABLES = ["billing_focus", "daily_team_cost", "cost_anomalies", "dq_results", "pipeline_runs",
+          "resource_usage"]
 RUNS_PREFIX = "quality/pipeline_runs"
 
 
@@ -51,6 +54,22 @@ def _reflect(engine: Engine) -> MetaData:
     meta = MetaData()
     meta.reflect(engine, only=TABLES)       # fails clearly if the migrations have not run yet
     return meta
+
+
+def _fit(table, rows: list[dict]) -> list[dict]:
+    """Cut text longer than its column, so one odd value in a real export can't fail the whole load.
+    Columns are sized for real FOCUS data (migration 0007); this is the last line of defence."""
+    limits = {c.name: c.type.length for c in table.columns if getattr(c.type, "length", None)}
+    cut: dict[str, int] = {}
+    for row in rows:
+        for name, limit in limits.items():
+            value = row.get(name)
+            if isinstance(value, str) and len(value) > limit:
+                row[name] = value[:limit]
+                cut[name] = cut.get(name, 0) + 1
+    if cut:
+        log.warning(f"{table.name}: values longer than their column were cut: {cut}")
+    return rows
 
 
 def _records(df: pd.DataFrame, period: str) -> list[dict]:
@@ -101,6 +120,18 @@ def _focus_records(df: pd.DataFrame, provider: str, period: str) -> list[dict]:
     return rows
 
 
+def _usage_records(storage: StorageAdapter, provider: str, period: str) -> list[dict]:
+    """One provider's utilisation rows from the Bronze usage file (no file: nothing to load)."""
+    key = f"bronze/usage/period={period}/resource_usage.csv"
+    if not storage.exists(key):
+        return []
+    df = pd.read_csv(io.BytesIO(storage.read_bytes(key)))
+    df = df[df["provider"] == provider].drop(columns="service_category")
+    df = df.rename(columns={"date": "usage_date"})
+    df["usage_date"] = [date.fromisoformat(d) for d in df["usage_date"]]
+    return df.assign(period=period).to_dict("records")
+
+
 def _run_row(record: dict) -> dict:
     """A run record JSON (pipelines/run_pipeline.py) as a pipeline_runs row."""
     return {
@@ -149,27 +180,36 @@ def _upsert_anomalies(conn, table, provider: str, period: str, rows: list[dict])
 def publish(storage: StorageAdapter, engine: Engine, start: date, end: date, providers: list[str]) -> dict:
     period = period_label(start, end)
     tables = _reflect(engine).tables
-    loaded = {"billing_focus": 0, "daily_team_cost": 0, "cost_anomalies": 0, "dq_results": 0}
+    loaded = {"billing_focus": 0, "daily_team_cost": 0, "cost_anomalies": 0, "dq_results": 0,
+              "resource_usage": 0}
 
     with engine.begin() as conn:            # one transaction: all of it or none of it
         for provider in providers:
             focus = tables["billing_focus"]
-            rows = _focus_records(read_silver(storage, provider, period), provider, period)
+            rows = _fit(focus, _focus_records(read_silver(storage, provider, period), provider, period))
             conn.execute(delete(focus).where(focus.c.provider == provider, focus.c.period == period))
             if rows:
                 conn.execute(focus.insert(), rows)
             loaded["billing_focus"] += len(rows)
 
             costs = tables["daily_team_cost"]
-            rows = _records(read_gold(storage, "daily_team_cost", provider, period), period)
+            rows = _fit(costs, _records(read_gold(storage, "daily_team_cost", provider, period), period))
             conn.execute(delete(costs).where(costs.c.provider == provider, costs.c.period == period))
             if rows:
                 conn.execute(costs.insert(), rows)
             loaded["daily_team_cost"] += len(rows)
 
+            usage = tables["resource_usage"]
+            rows = _fit(usage, _usage_records(storage, provider, period))
+            conn.execute(delete(usage).where(usage.c.provider == provider, usage.c.period == period))
+            if rows:
+                conn.execute(usage.insert(), rows)
+            loaded["resource_usage"] += len(rows)
+
+            anomalies = tables["cost_anomalies"]
             loaded["cost_anomalies"] += _upsert_anomalies(
-                conn, tables["cost_anomalies"], provider, period,
-                _records(read_gold(storage, "cost_anomalies", provider, period), period),
+                conn, anomalies, provider, period,
+                _fit(anomalies, _records(read_gold(storage, "cost_anomalies", provider, period), period)),
             )
 
             dq = tables["dq_results"]

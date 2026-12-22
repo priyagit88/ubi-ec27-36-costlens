@@ -74,7 +74,7 @@ def test_seed_is_idempotent(engine):
     with Session(engine) as session:
         seed(session, "first-password")
         seed(session, "first-password")
-        assert counts(session) == (6, 24, 4)
+        assert counts(session) == (6, 24, len(DEMO_USERS))
         assert len(BUDGET_MONTHS) * len(MONTHLY_BUDGET) == 24
         lead = session.scalars(select(User).where(User.email == "lead.payments@costlens.example")).one()
         assert (lead.role, lead.team_id, lead.is_active) == ("team_lead", "payments", True)
@@ -87,7 +87,7 @@ def test_seed_updates_changed_values(engine):
         seed(session, "first-password")
         session.execute(Budget.__table__.update().values(amount=1))      # someone edited budgets
         seed(session, "new-password")
-        assert counts(session) == (6, 24, 4)
+        assert counts(session) == (6, 24, len(DEMO_USERS))
         amounts = set(session.scalars(select(Budget.amount)))
         assert amounts == set(MONTHLY_BUDGET.values())
         admin = session.scalars(select(User).where(User.email == "admin@costlens.example")).one()

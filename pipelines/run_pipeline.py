@@ -13,16 +13,23 @@ quality/pipeline_runs/<run_id>.json (status, timings, row counts, error), also c
 
     python -m pipelines.run_pipeline                      # process existing landing files
     python -m pipelines.run_pipeline --generate --seed 42 # clean clone: generate data first
+    python -m pipelines.run_pipeline --focus-file data/focus_sample_100000.csv.gz   # a real FOCUS export
+
+With --focus-file, the file is split per provider first (pipelines/focus_import.py) and, unless given, the
+period and the providers come from the file. Real data has no answer key and no utilisation file, so the
+evaluate stage is skipped and no synthetic usage is copied for it.
 """
 
 import argparse
 import json
 import logging
 import sys
+import tempfile
 import time
 import uuid
 from collections.abc import Callable
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 from sqlalchemy import create_engine
 
@@ -39,6 +46,7 @@ from pipelines.silver import build_silver
 from pipelines.storage import LocalStorage, StorageAdapter, get_storage
 
 LABELS_KEY = "landing/anomaly_labels.csv"
+DEFAULT_START, DEFAULT_END, DEFAULT_PROVIDERS = date(2026, 9, 1), date(2026, 11, 29), ["aws", "azure"]
 
 log = get_logger("run")
 
@@ -59,16 +67,32 @@ def run_key(run_id: str) -> str:
 # --- one function per stage: do the work, return a small summary for the run record ---------------------
 
 def _generate(storage, start, end, providers, seed, rows):
-    if not isinstance(storage, LocalStorage):
-        raise ValueError("--generate writes local files, so it needs PIPELINE_STORAGE=local")
+    """The generator writes files; for S3 it writes to a temporary folder, then uploads to landing/."""
     days = (end - start).days + 1
-    argv = ["--seed", str(seed), "--start", start.isoformat(), "--days", str(days),
-            "--rows", str(rows), "--providers", ",".join(providers), "--out", str(storage.root / "landing")]
-    return {"files": [p.name for p in generate_main(argv)], "seed": seed, "rows_per_provider": rows}
+
+    def argv(out: Path) -> list[str]:
+        return ["--seed", str(seed), "--start", start.isoformat(), "--days", str(days),
+                "--rows", str(rows), "--providers", ",".join(providers), "--out", str(out)]
+
+    if isinstance(storage, LocalStorage):
+        files = [p.name for p in generate_main(argv(storage.root / "landing"))]
+    else:
+        with tempfile.TemporaryDirectory() as tmp:
+            files = [p.name for p in generate_main(argv(Path(tmp)))]
+            for path in sorted(Path(tmp).rglob("*")):
+                if path.is_file():
+                    storage.write_bytes(f"landing/{path.relative_to(tmp).as_posix()}", path.read_bytes())
+    return {"files": files, "seed": seed, "rows_per_provider": rows}
 
 
-def _bronze(storage, start, end, providers):
-    return {"rows": {r.source: r.rows for r in ingest_to_bronze(storage, start, end, providers)}}
+def _import_focus(storage, focus_file, start, end):
+    from pipelines.focus_import import import_focus_file
+    return import_focus_file(storage, focus_file, start, end)
+
+
+def _bronze(storage, start, end, providers, include_usage=True):
+    results = ingest_to_bronze(storage, start, end, providers, include_usage=include_usage)
+    return {"rows": {r.source: r.rows for r in results}}
 
 
 def _silver(storage, start, end, providers):
@@ -131,19 +155,28 @@ def _save_run_to_database(record: dict) -> None:
 
 def run_pipeline(
     storage: StorageAdapter,
-    start: date,
-    end: date,
-    providers: list[str],
+    start: date | None,
+    end: date | None,
+    providers: list[str] | None,
     generate: bool = False,
     seed: int = GeneratorConfig().seed,
     rows: int = GeneratorConfig().rows_per_provider,
+    focus_file: str | None = None,
 ) -> dict:
-    """Run every stage in order and return the run record (also saved to storage)."""
+    """Run every stage in order and return the run record (also saved to storage).
+
+    start, end and providers may be None only with focus_file: they are then read from the file."""
+    if not focus_file:
+        start, end, providers = start or DEFAULT_START, end or DEFAULT_END, providers or DEFAULT_PROVIDERS
+    elif bool(start) != bool(end):
+        raise ValueError("give both --start and --end, or neither (they are then read from the file)")
     stages: list[tuple[str, Callable[[], dict]]] = []
     if generate:
         stages.append(("generate", lambda: _generate(storage, start, end, providers, seed, rows)))
+    if focus_file:
+        stages.append(("import_focus", lambda: _import_focus(storage, focus_file, start, end)))
     stages += [
-        ("bronze", lambda: _bronze(storage, start, end, providers)),
+        ("bronze", lambda: _bronze(storage, start, end, providers, include_usage=not focus_file)),
         ("silver", lambda: _silver(storage, start, end, providers)),
         ("quality", lambda: _quality(storage, start, end, providers)),
         ("gold", lambda: _gold(storage, start, end, providers)),
@@ -154,8 +187,8 @@ def run_pipeline(
 
     record = {
         "run_id": new_run_id(),
-        "period": period_label(start, end),
-        "providers": providers,
+        "period": period_label(start, end) if start else "from-file",
+        "providers": providers or [],
         "generate": generate,
         "status": "running",
         "started_at": _now(),
@@ -172,9 +205,10 @@ def run_pipeline(
             if record["status"] == "failed":
                 record["stages"].append({"name": name, "status": "skipped", "seconds": 0.0, "summary": {}})
                 continue
-            if name == "evaluate" and not storage.exists(LABELS_KEY):
+            if name == "evaluate" and (focus_file or not storage.exists(LABELS_KEY)):
+                reason = "real FOCUS data has no answer key" if focus_file else "no answer key in landing/"
                 record["stages"].append({"name": name, "status": "skipped", "seconds": 0.0,
-                                         "summary": {"reason": "no answer key in landing/"}})
+                                         "summary": {"reason": reason}})
                 continue
             if name == "publish" and not database_url():
                 record["stages"].append({"name": name, "status": "skipped", "seconds": 0.0,
@@ -190,6 +224,12 @@ def run_pipeline(
                 record["error"] = f"{name}: {type(exc).__name__}: {exc}"
                 if isinstance(exc, DataQualityError):
                     summary = {"reason": "error-level data quality check failed; Gold not built"}
+            if name == "import_focus" and status == "succeeded":
+                # The stages below read these names when they run, so they use the file's period.
+                start = start or date.fromisoformat(summary["start"])
+                end = end or date.fromisoformat(summary["end"])
+                providers = providers or summary["providers"]
+                record["period"], record["providers"] = period_label(start, end), providers
             seconds = round(time.perf_counter() - s0, 2)
             record["stages"].append({"name": name, "status": status, "seconds": seconds, "summary": summary})
             log.log(logging.ERROR if status == "failed" else logging.INFO,
@@ -209,18 +249,20 @@ def run_pipeline(
 def main(argv: list[str] | None = None) -> int:
     defaults = GeneratorConfig()
     parser = argparse.ArgumentParser(description="Run the full CostLens data pipeline.")
-    parser.add_argument("--start", type=date.fromisoformat, default=date(2026, 9, 1))
-    parser.add_argument("--end", type=date.fromisoformat, default=date(2026, 11, 29))
-    parser.add_argument("--providers", default="aws,azure")
+    parser.add_argument("--start", type=date.fromisoformat, help=f"default {DEFAULT_START}, or from the file")
+    parser.add_argument("--end", type=date.fromisoformat, help=f"default {DEFAULT_END}, or from the file")
+    parser.add_argument("--providers", help="comma separated; default aws,azure, or all in the file")
     parser.add_argument("--generate", action="store_true", help="generate synthetic landing data first")
     parser.add_argument("--seed", type=int, default=defaults.seed, help="generator seed (with --generate)")
     parser.add_argument("--rows", type=int, default=defaults.rows_per_provider,
                         help="rows per provider (with --generate)")
+    parser.add_argument("--focus-file", help="a FOCUS-format .csv or .csv.gz to import (split per provider)")
     args = parser.parse_args(argv)
     setup_logging()
 
-    record = run_pipeline(get_storage(), args.start, args.end, [p.strip() for p in args.providers.split(",")],
-                          generate=args.generate, seed=args.seed, rows=args.rows)
+    providers = [p.strip() for p in args.providers.split(",")] if args.providers else None
+    record = run_pipeline(get_storage(), args.start, args.end, providers,
+                          generate=args.generate, seed=args.seed, rows=args.rows, focus_file=args.focus_file)
     finished = (f"{record['run_id']} {record['status'].upper()} in {record['duration_seconds']}s "
                 f"-> {run_key(record['run_id'])}")
     log.log(logging.INFO if record["status"] == "succeeded" else logging.ERROR, finished)

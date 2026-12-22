@@ -10,12 +10,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import ALL_TEAMS_ROLES, visible_team
-from app.models import ANOMALY_STATUSES, CostAnomaly, DailyTeamCost, User
+from app.models import ANOMALY_STATUSES, CostAnomaly, DailyTeamCost, Recommendation, User
 from app.schemas.anomalies import (
     AnomalyDetail,
     AnomalyFilters,
     AnomalyOut,
     AnomalyPage,
+    NotificationPreview,
     SeriesPoint,
     StatusUpdate,
 )
@@ -101,6 +102,47 @@ def get_anomaly(db: Session, user: User, anomaly_id: str) -> AnomalyDetail:
     points = [SeriesPoint(day=d, cost=round(float(c), 4)) for d, c in series]
     return AnomalyDetail(**_out(anomaly, updated_by).model_dump(), series=points,
                          history=audit.history(db, "anomaly", anomaly.anomaly_id))
+
+
+def notification(db: Session, user: User, anomaly_id: str, app_url: str) -> NotificationPreview:
+    """FR-S02: the Slack message this anomaly would post to its team's channel (a preview, never sent)."""
+    anomaly, _ = _get_visible(db, user, anomaly_id)
+    rec = db.scalar(select(Recommendation).where(Recommendation.anomaly_id == anomaly_id)
+                    .order_by(Recommendation.created_at.desc()).limit(1))
+    actual, expected = float(anomaly.actual_cost), float(anomaly.expected_cost)
+    rise = f"+{(actual - expected) / expected:.0%}" if expected else "new spend"
+    icon = {"critical": ":rotating_light:", "high": ":warning:", "medium": ":large_yellow_circle:"}
+    title = f"{anomaly.severity.capitalize()} cost anomaly: {anomaly.service_name} ({anomaly.team})"
+    fields = [("Team", anomaly.team), ("Environment", anomaly.environment),
+              ("Provider", anomaly.provider.upper()), ("Day", anomaly.usage_date.isoformat()),
+              ("Actual", f"${actual:,.2f}"), ("Expected", f"${expected:,.2f} ({rise})")]
+    blocks: list[dict] = [
+        {"type": "header", "text": {"type": "plain_text", "text": f"{title}"[:150]}},
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"{icon.get(anomaly.severity, '')} "
+                                     f"*{anomaly.service_name}* cost *${actual:,.2f}* on "
+                                     f"{anomaly.usage_date:%d %b %Y}, against ${expected:,.2f} expected "
+                                     f"(z-score {float(anomaly.z_score):.1f})."},
+         "fields": [{"type": "mrkdwn", "text": f"*{k}*\n{v}"} for k, v in fields]},
+    ]
+    if rec is not None:
+        per = "a month" if rec.savings_period == "month" else "once"
+        saving = f"${float(rec.estimated_savings):,.2f} {per}"
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text":
+                       f"*Recommendation ({rec.status}):* {rec.action} {rec.resource_id or ''}, "
+                       f"estimated saving {saving}. A team lead must approve it in CostLens."}})
+    link = f"{app_url.rstrip('/')}/anomalies?id={anomaly.anomaly_id}"
+    blocks += [
+        {"type": "actions", "elements": [
+            {"type": "button", "text": {"type": "plain_text", "text": "Open in CostLens"}, "url": link,
+             "style": "primary"},
+            {"type": "button", "text": {"type": "plain_text", "text": "Ask the Optimisation Agent"},
+             "url": f"{app_url.rstrip('/')}/optimisation?id={anomaly.anomaly_id}"}]},
+        {"type": "context", "elements": [{"type": "mrkdwn", "text":
+                                           f"CostLens · {anomaly.anomaly_id} · status {anomaly.status}"}]},
+    ]
+    channel = "#finops-" + "".join(c if c.isalnum() else "-" for c in anomaly.team.lower()).strip("-")
+    return NotificationPreview(channel=channel[:80], text=f"{title}: ${actual:,.2f} vs ${expected:,.2f}",
+                               blocks=blocks)
 
 
 def update_status(db: Session, user: User, anomaly_id: str, body: StatusUpdate) -> AnomalyOut:

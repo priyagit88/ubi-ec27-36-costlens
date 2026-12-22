@@ -13,6 +13,8 @@ from app.auth import ALL_TEAMS_ROLES, CurrentUser, require_roles, visible_team
 from app.db import DbSession
 from app.models import User
 from app.schemas.costs import (
+    CommitmentParams,
+    CommitmentSimulation,
     CostBreakdown,
     CostFilters,
     CostListFilters,
@@ -78,3 +80,13 @@ def filter_options(user: CurrentUser, db: DbSession) -> FilterOptions:
 def untagged_cost(user: AllTeamsUser, db: DbSession) -> UntaggedReport:
     """Billed cost without a team tag: share of total spend per month and the services causing it."""
     return cost_service.untagged_report(db)
+
+
+@router.get("/commitment-simulation", response_model=CommitmentSimulation)
+def commitment_simulation(user: CurrentUser, db: DbSession,
+                          params: Annotated[CommitmentParams, Query()]) -> CommitmentSimulation:
+    """FR-S01: what-if for a compute commitment (savings plan / reserved capacity). Replays the last
+    `window_days` of compute spend with a commitment of `coverage` x the average day at `discount_pct`
+    off. An estimate for planning, labelled as such in the app."""
+    return cost_service.commitment_simulation(
+        db, params.model_copy(update={"team": visible_team(user, params.team)}))

@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.common import Page, SearchParams
 
@@ -105,3 +105,39 @@ class UntaggedReport(BaseModel):
     share: float
     months: list[UntaggedMonth]
     top_services: list[UntaggedService]
+
+
+# --- FR-S01 commitment discount simulation ---------------------------------------------------------------
+class CommitmentParams(BaseModel):
+    """What-if inputs: commit to `coverage` x the average daily compute spend, at `discount_pct` off."""
+    coverage: float = Field(default=0.8, ge=0, le=1.5, description="commitment as a share of average "
+                                                                       "daily compute spend")
+    discount_pct: float = Field(default=28.0, ge=0, lt=100, description="discount of the commitment, %")
+    window_days: int = Field(default=30, ge=7, le=180, description="days of history replayed")
+    provider: str | None = None
+    team: str | None = None
+
+
+class CommitmentPoint(BaseModel):
+    coverage: float
+    monthly_savings: float
+    utilisation: float
+
+
+class CommitmentSimulation(BaseModel):
+    window_start: date | None
+    window_end: date | None
+    days: int
+    coverage: float
+    discount_pct: float
+    on_demand_cost: float              # compute spend in the window, as billed
+    cost_with_commitment: float        # the same usage with the commitment in place
+    savings: float
+    savings_pct: float
+    monthly_on_demand: float
+    monthly_commitment: float          # what the commitment costs per month (after its discount)
+    monthly_savings: float
+    utilisation: float                 # share of the commitment actually used (unused part is waste)
+    recommended_coverage: float        # the coverage with the largest saving in this window
+    curve: list[CommitmentPoint]
+    note: str

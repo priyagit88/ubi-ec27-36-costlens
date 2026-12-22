@@ -1,0 +1,57 @@
+{
+  "pdf_answerable": [
+    {"q": "What happens when a team exceeds budget by 20%?", "source": "budgets/Exceeding the budget by 20 percent or more", "fact": "escalated|approval"},
+    {"q": "When should idle instances be stopped?", "source": "idle-resources/Stopping idle resources", "fact": "approves|approval|5 percent|5%"},
+    {"q": "Which tags are mandatory?", "source": "tagging/Mandatory tags", "fact": "cost-center"}
+  ],
+  "pdf_unanswerable": [],
+  "answerable": [
+    {"q": "Which tags must every cloud resource have?", "source": "tagging/Mandatory tags", "fact": "cost"},
+    {"q": "What values can the environment tag take?", "source": "tagging/Mandatory tags", "fact": "staging"},
+    {"q": "How long does a resource creator have to add missing tags?", "source": "tagging/Untagged resources", "fact": "5"},
+    {"q": "Are untagged production resources stopped automatically?", "source": "tagging/Untagged resources", "fact": "never|not|no"},
+    {"q": "When does FinOps review the untagged cost report?", "source": "tagging/Tag ownership", "fact": "monday"},
+    {"q": "How many standard deviations above the baseline makes a day an anomaly?", "source": "anomaly-response/What counts as an anomaly", "fact": "3|three"},
+    {"q": "What z-score makes an anomaly critical?", "source": "anomaly-response/Severity levels", "fact": "10"},
+    {"q": "How quickly must a critical anomaly be acknowledged?", "source": "anomaly-response/Response times", "fact": "4 hours|four hours"},
+    {"q": "When can an anomaly be marked resolved?", "source": "anomaly-response/Closing an anomaly", "fact": "cause"},
+    {"q": "At what average CPU is a resource considered oversized?", "source": "rightsizing/When to downsize", "fact": "25"},
+    {"q": "When may production resources be resized?", "source": "rightsizing/Production safeguards", "fact": "saturday"},
+    {"q": "How long is CPU watched after a resize?", "source": "rightsizing/Review after resizing", "fact": "7|seven"},
+    {"q": "When is a resource considered idle?", "source": "idle-resources/Definition of idle", "fact": "5 percent|5%"},
+    {"q": "Should an idle resource be deleted right away?", "source": "idle-resources/Deleting stopped resources", "fact": "30|stopped"},
+    {"q": "Are disaster recovery standby resources stopped when idle?", "source": "idle-resources/Exceptions", "fact": "exempt|not|no"},
+    {"q": "Who has to approve stopping a resource?", "source": "approvals/Who approves", "fact": "team lead"},
+    {"q": "Can a FinOps analyst approve a recommendation?", "source": "approvals/Who approves", "fact": "cannot|can't|no|not"},
+    {"q": "What must a team lead give when rejecting a recommendation?", "source": "approvals/Rejections", "fact": "reason"},
+    {"q": "When is a team over budget?", "source": "budgets/Budget thresholds", "fact": "above the budget|above its budget|100 percent|100%"},
+    {"q": "At what share of the budget is a team at risk?", "source": "budgets/Budget thresholds", "fact": "90"},
+    {"q": "How is the month-end forecast calculated?", "source": "budgets/Forecast method", "fact": "weekday"}
+  ],
+  "unanswerable": [
+    "What is the company's policy on buying reserved instances or savings plans?",
+    "How many days of annual leave do engineers get?",
+    "Which cloud region is cheapest for virtual machines?",
+    "What is the password rotation policy for database accounts?",
+    "What is the maximum budget a team may have?",
+    "How long are billing records retained?",
+    "Who approves the purchase of new software licences?",
+    "What encryption standard must storage buckets use?",
+    "What is the capital of France?",
+    "How do I cook a good risotto?"
+  ],
+  "hard_answerable": [
+    {"q": "I forgot to label my VM. What is my deadline?", "source": "tagging/Untagged resources", "fact": "5|five"},
+    {"q": "Our database has been sitting at 2 percent CPU for weeks. What should we do before turning it off?", "source": "idle-resources/Stopping idle resources", "fact": "snapshot|backup"},
+    {"q": "Can we shrink a live server on a Tuesday afternoon?", "source": "rightsizing/Production safeguards", "fact": "saturday|no|not"},
+    {"q": "Is a z-score of 7 high or critical?", "source": "anomaly-response/Severity levels", "fact": "high"}
+  ],
+  "hard_unanswerable": [
+    "How quickly must a high severity anomaly be resolved?",
+    "How long is a snapshot of a stopped database kept?",
+    "At what memory usage is a resource considered oversized?",
+    "What happens if a team lead does not respond to a recommendation within a week?",
+    "Who can change a team's budget in the middle of the month?",
+    "What is the penalty for a team that stays over budget for three months?"
+  ]
+}
