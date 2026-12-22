@@ -23,7 +23,7 @@ import pandas as pd
 from pipelines.bronze import period_label
 from pipelines.log import get_logger, setup_logging
 from pipelines.silver import REQUIRED_FOCUS_COLUMNS, provider_key
-from pipelines.storage import StorageAdapter, get_storage
+from pipelines.storage import StorageAdapter, check_key, get_storage
 
 log = get_logger("focus_import")
 
@@ -35,11 +35,21 @@ def provider_slug(name: str) -> str:
     return provider_key(name)
 
 
+def _is_storage_key(path: str) -> bool:
+    """An absolute or "../" path can't be a storage key (the storage refuses it), so a missing local file
+    like /tmp/x.csv is reported as not found instead of as an invalid key."""
+    try:
+        check_key(path)
+        return True
+    except ValueError:
+        return False
+
+
 def _read(storage: StorageAdapter, path: str) -> pd.DataFrame:
     """dtype=str and no NA guessing: every value arrives exactly as written ("NULL" included)."""
     if os.path.exists(path):
         source: object = path
-    elif storage.exists(path):
+    elif _is_storage_key(path) and storage.exists(path):
         source = io.BytesIO(storage.read_bytes(path))
     else:
         raise FileNotFoundError(f"{path} is neither a local file nor a key in pipeline storage")
