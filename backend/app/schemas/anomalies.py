@@ -56,3 +56,10 @@ class AnomalyDetail(AnomalyOut):
 class StatusUpdate(BaseModel):
     status: AnomalyStatus
     note: str | None = Field(default=None, max_length=500)
+
+
+class NotificationPreview(BaseModel):
+    """FR-S02: the Slack message an anomaly would post. Nothing is sent; `blocks` is Slack Block Kit JSON."""
+    channel: str
+    text: str                    # fallback text (notifications, screen readers)
+    blocks: list[dict]

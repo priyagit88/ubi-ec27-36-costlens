@@ -177,3 +177,31 @@ def test_token_needs_the_form_not_json(client):
     http, _ = client
     resp = http.post("/auth/token", json={"username": "finops@costlens.example", "password": PASSWORD})
     assert resp.status_code == 422
+
+
+# ---------- login throttle (no database) ----------
+
+def test_throttle_locks_after_max_failures_and_clears_on_success():
+    from app.services.errors import RateLimitedError
+    from app.services.throttle import LoginThrottle
+
+    t = LoginThrottle(max_failures=3, window_seconds=60)
+    for _ in range(3):
+        t.check("a@x.com", "1.1.1.1")
+        t.failed("a@x.com", "1.1.1.1")
+    with pytest.raises(RateLimitedError) as err:
+        t.check("A@x.com", "1.1.1.1")                 # email is case-insensitive
+    assert err.value.status_code == 429 and err.value.retry_after >= 1
+    t.check("a@x.com", "2.2.2.2")                      # another address is not locked
+    t.reset()
+    t.failed("a@x.com", "1.1.1.1")
+    t.succeeded("a@x.com", "1.1.1.1")
+    t.check("a@x.com", "1.1.1.1")
+
+
+def test_production_refuses_placeholder_secret():
+    from app.core.config import Settings
+
+    with pytest.raises(ValueError, match="JWT_SECRET"):
+        Settings(app_env="production", jwt_secret="change-me-short")
+    assert Settings(app_env="production", jwt_secret="x" * 40).secret_is_placeholder is False

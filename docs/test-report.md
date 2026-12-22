@@ -2,6 +2,40 @@
 
 Tested on 21 December 2026 against commit `afe7318` (branch `optimisation-agent`).
 
+## Update, 22 December 2026
+
+Re-tested after the second round of work. The sections below are the first round; where they differ,
+this section wins.
+
+**Defects D1 to D4 are fixed and re-tested.**
+
+- D1: Docker now checks `/health/ready`, which needs only the database. With Ollama stopped, `/health`
+  answers in 1.5 seconds with `"status":"degraded","ai":"down"`, `/health/ready` stays 200 and the
+  backend stays healthy.
+- D2: After 5 wrong passwords for one email and address within 60 seconds, login answers 429 with
+  `Retry-After`.
+- D3: With `APP_ENV=production` the app refuses to start on the placeholder secret. In development it
+  logs a warning.
+- D4: nginx and the API send frame, content type, referrer and content security headers.
+
+**New work, all tested.**
+
+| Area | Result |
+|---|---|
+| Automated tests | 349 Python (96% coverage) and 94 frontend (91% lines), ruff, oxlint, tsc and build clean |
+| Real FOCUS file, FinOps Foundation sample, 100,000 rows, AWS, Azure, Oracle, Google Cloud | Imported in 36 seconds including the database load. All 100,000 rows loaded, totals match the file to the cent per provider, 32 quality checks with 0 failures and 6 expected warnings (credits and untagged rows) |
+| S3 storage | The same pipeline runs on S3. Checked with moto in the tests and with MinIO in Docker: 100,000 synthetic rows in 25 seconds, recall 90%, same totals as local storage |
+| Lambda handler | Run in AWS's Lambda image with its emulator. An S3 upload event for the FOCUS file ran the whole pipeline in 41 seconds |
+| Agent with four tools that take arguments | Real model, 10 runs: 10 of 10 cite a policy section (AC-05), the model made 37 of 40 tool calls itself, every run stores its full step trace |
+| Optimisation and Approvals pages, role-aware menu | 34 of 34 browser checks at 1280 and 375 pixels, no console or API errors, no sideways scrolling |
+| FR-S01 commitment simulation, FR-S02 Slack preview | API and browser checks pass. Viewers and leads see only their team |
+
+**Nothing ran on real AWS.** No AWS account was used. S3 was tested with moto and MinIO, Lambda with
+AWS's own emulator image.
+
+**One defect found and fixed during this round.** The Approvals page went blank for a team lead whose
+queue held recommendations drafted before the step trace existed. Fixed, with a test for the old format.
+
 ## 1. Summary
 
 CostLens works. Every feature in the README runs, the numbers reconcile to the raw bills, and the

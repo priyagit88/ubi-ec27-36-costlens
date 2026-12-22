@@ -5,6 +5,8 @@
 export const SERIES_COLORS: Record<string, string> = {
   aws: 'var(--color-series-1)',
   azure: 'var(--color-series-2)',
+  oracle: 'var(--color-series-3)', // FOCUS imports: slots 3-4, fixed per provider (validated, adjacent pairs)
+  gcp: 'var(--color-series-4)',
 }
 
 // Single-series charts (cost by team / by category) use slot 1 for every bar - no rainbow.

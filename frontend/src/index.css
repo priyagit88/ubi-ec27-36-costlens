@@ -331,3 +331,45 @@ body:has(.signin) { background: radial-gradient(60rem 30rem at 50% -10%, color-m
 .toolbar > .link { margin-left: auto; }
 .toolbar .field:has(input[type="date"]) { flex: 1 1 9.5rem; }
 .toolbar .field--search { flex: 2 1 12rem; }
+
+/* --- agent step trace (AgentTrace) --- */
+.trace { border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); padding: var(--space-xs) var(--space-sm); background: var(--color-cotton); }
+.trace > summary { cursor: pointer; min-height: var(--control); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs); }
+.trace__list { display: flex; flex-direction: column; margin: var(--space-xs) 0; padding: 0; list-style: none; counter-reset: step; }
+.trace__step { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) auto; gap: var(--space-xs); padding: var(--space-2xs) 0; border-top: var(--rule-hair) solid var(--color-rule); font-size: var(--text-xs); align-items: baseline; }
+.trace__step:first-child { border-top: 0; }
+.trace__kind { color: var(--color-muted); white-space: nowrap; }
+.trace__step code { word-break: break-word; }
+.trace__bad { color: var(--color-error); }
+.trace__step--refused .trace__kind, .trace__step--error .trace__kind { color: var(--color-error); }
+.trace__output summary { cursor: pointer; color: var(--color-muted); }
+.trace__output pre { max-height: 14rem; overflow: auto; margin: var(--space-2xs) 0 0; padding: var(--space-xs); background: var(--color-paper-2); border-radius: var(--radius-input); white-space: pre-wrap; word-break: break-word; }
+@media (max-width: 40rem) { .trace__step { grid-template-columns: minmax(0, 1fr) auto; } .trace__kind { grid-column: 1 / -1; } }
+
+/* --- Slack-style notification preview (FR-S02) --- */
+.slack { border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); background: #fff; padding: var(--space-sm); display: flex; gap: var(--space-sm); font-family: var(--font-body); }
+.slack__avatar { flex: none; width: 36px; height: 36px; border-radius: 6px; background: var(--color-board); color: var(--color-board-type); display: grid; place-items: center; font-weight: 700; }
+.slack__body { min-width: 0; display: flex; flex-direction: column; gap: var(--space-2xs); }
+.slack__who { font-weight: 700; }
+.slack__who span { font-weight: 400; color: var(--color-muted); font-size: var(--text-xs); margin-left: var(--space-2xs); }
+.slack__header { font-weight: 700; font-size: var(--text-md); }
+.slack__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2xs) var(--space-md); }
+.slack__actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.slack__button { border: var(--rule-hair) solid var(--color-rule-2); border-radius: 4px; padding: 2px var(--space-xs); font-weight: 600; font-size: var(--text-xs); }
+.slack__button--primary { background: #007a5a; border-color: #007a5a; color: #fff; }
+.slack__context { color: var(--color-muted); font-size: var(--text-xs); }
+.slack-json pre { max-height: 16rem; overflow: auto; padding: var(--space-xs); background: var(--color-paper-2); border-radius: var(--radius-input); white-space: pre-wrap; word-break: break-word; }
+
+/* --- optimisation workspace + approvals --- */
+.workspace { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
+@media (max-width: 60rem) { .workspace { grid-template-columns: minmax(0, 1fr); } }
+.picklist { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; max-height: 34rem; overflow: auto; }
+.picklist li + li { border-top: var(--rule-hair) solid var(--color-rule); }
+.picklist button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3xs) var(--space-xs); width: 100%; padding: var(--space-xs); border: 0; background: none; text-align: left; cursor: pointer; border-radius: var(--radius-input); color: inherit; }
+.picklist button:hover { background: var(--color-paper-2); }
+.picklist button[aria-current="true"] { background: var(--color-paper-3); }
+.approval { display: flex; flex-direction: column; gap: var(--space-xs); padding-block: var(--space-sm); border-top: var(--rule-hair) solid var(--color-rule); }
+.approval:first-child { border-top: 0; }
+.sim { display: grid; grid-template-columns: minmax(0, 16rem) minmax(0, 1fr); gap: var(--space-lg); }
+@media (max-width: 60rem) { .sim { grid-template-columns: minmax(0, 1fr); } }
+.sim input[type="range"] { width: 100%; accent-color: var(--color-accent-2); }

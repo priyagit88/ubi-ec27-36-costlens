@@ -24,7 +24,7 @@
   --press-groove: inset 1px 1.5px 2px oklch(var(--shade) / 0.16), inset -1px -1px 0 oklch(var(--lit) / 0.9), 0 0 0 0.5px oklch(var(--shade) / 0.2);
   --tracking-display: -0.03em; --display-weight: 600;
   /* Status and series colours: the project's validated palette (decisions.md D-039 to D-041). */
-  --color-series-1: #257de0; --color-series-2: #f47230;
+  --color-series-1: #257de0; --color-series-2: #f47230; --color-series-3: #00b894; --color-series-4: #f2a600;
   --color-ok: #0aac23; --color-warn: #fbb315; --color-serious: #f18a59; --color-critical: #dc3c3d;
   --color-track: oklch(91.5% 0.009 55);
   --control: 32px; --header: 52px;

@@ -24,6 +24,7 @@ describe('format helpers', () => {
     expect(teamName('ml-platform')).toBe('ML Platform')
     expect(teamName('untagged')).toBe('Untagged')
     expect(providerName('aws')).toBe('AWS')
-    expect(providerName('gcp')).toBe('gcp') // unknown ids pass through
+    expect(providerName('gcp')).toBe('Google Cloud')     // FOCUS imports
+    expect(providerName('newcloud')).toBe('newcloud') // unknown ids pass through
   })
 })

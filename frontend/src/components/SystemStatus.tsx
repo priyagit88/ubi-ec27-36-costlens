@@ -8,11 +8,18 @@ const REFRESH_MS = 10_000
 type CheckState = 'checking' | 'up' | 'down' | 'no_model'
 
 type Status = {
+  info: string | null
   api: CheckState
   database: CheckState
   ai: CheckState
   error: string | null
   checkedAt: Date | null
+}
+
+function uptime(seconds: number): string {
+  if (seconds < 90) return `${seconds} s`
+  if (seconds < 5400) return `${Math.round(seconds / 60)} min`
+  return `${(seconds / 3600).toFixed(1)} h`
 }
 
 const BADGE: Record<CheckState, { label: string; color: string }> = {
@@ -42,18 +49,24 @@ function StatusCard({ title, description, state }: { title: string; description:
 
 export function SystemStatus() {
   const [status, setStatus] = useState<Status>({
-    api: 'checking', database: 'checking', ai: 'checking', error: null, checkedAt: null,
+    info: null, api: 'checking', database: 'checking', ai: 'checking', error: null, checkedAt: null,
   })
 
   useEffect(() => {
     async function check() {
       try {
         const health = await fetchHealth()
-        setStatus({ api: 'up', database: health.database, ai: health.ai, error: null, checkedAt: new Date() })
+        const parts = [
+          health.version && `version ${health.version}`,
+          health.uptime_seconds != null && `running for ${uptime(health.uptime_seconds)}`,
+          health.database_ms != null && `database answered in ${health.database_ms} ms`,
+        ].filter(Boolean)
+        setStatus({ info: parts.join(', ') || null, api: 'up', database: health.database, ai: health.ai,
+          error: null, checkedAt: new Date() })
       } catch (err) {
         // If the API can't be reached we also can't know the database or AI state, so all show "down".
         const message = err instanceof Error ? err.message : String(err)
-        setStatus({ api: 'down', database: 'down', ai: 'down', error: message, checkedAt: new Date() })
+        setStatus({ info: null, api: 'down', database: 'down', ai: 'down', error: message, checkedAt: new Date() })
       }
     }
     check()
@@ -77,6 +90,12 @@ export function SystemStatus() {
           </span>
         </div>
       )}
+      {status.ai !== 'up' && status.ai !== 'checking' && status.database === 'up' && (
+        <p className="muted small">
+          Degraded: costs, anomalies and budgets work, but the assistant and the agent need the AI models.
+        </p>
+      )}
+      {status.info && <p className="muted small">API {status.info}.</p>}
       <p className="muted small">
         {status.checkedAt
           ? `Last checked ${status.checkedAt.toLocaleTimeString()}, refreshes every ${REFRESH_MS / 1000} s`

@@ -39,6 +39,39 @@ def smaller_size(size: str | None) -> tuple[str, float] | None:
     return None
 
 
+ACTIONS = ("stop", "resize", "investigate")
+
+
+def estimate(action: str, cost_delta: float, baseline_daily_cost: float, size: str | None,
+             cpu_avg_pct: float | None) -> dict:
+    """The estimate_savings tool: what one action would save, and whether the usage justifies it.
+    The model can ask about any action; the rules in propose() still choose the one that is drafted."""
+    if action not in ACTIONS:
+        raise ValueError(f"action must be one of {', '.join(ACTIONS)}")
+    month = round(baseline_daily_cost * DAYS_PER_MONTH, 2)
+    cpu = "unknown (no metrics)" if cpu_avg_pct is None else f"{cpu_avg_pct:.1f}%"
+    if action == "stop":
+        justified = cpu_avg_pct is not None and cpu_avg_pct < IDLE_CPU_PCT
+        return {"action": "stop", "justified": justified, "estimated_savings": month,
+                "savings_period": "month",
+                "reason": f"average CPU {cpu}; stopping needs it below {IDLE_CPU_PCT:.0f}% (idle policy)"}
+    if action == "resize":
+        smaller = smaller_size(size)
+        if not smaller:
+            return {"action": "resize", "justified": False, "estimated_savings": 0.0,
+                    "savings_period": "month",
+                    "reason": f"no smaller size known for {size or 'this service'}"}
+        target, share = smaller
+        justified = cpu_avg_pct is not None and cpu_avg_pct < OVERSIZED_CPU_PCT
+        return {"action": "resize", "justified": justified, "target_size": target,
+                "estimated_savings": round(month * (1 - share), 2), "savings_period": "month",
+                "reason": f"average CPU {cpu}; resizing needs it below {OVERSIZED_CPU_PCT:.0f}% "
+                          "(rightsizing policy)"}
+    return {"action": "investigate", "justified": True, "estimated_savings": round(max(cost_delta, 0.0), 2),
+            "savings_period": "one-off", "reason": "the one-day cost above expected, avoided if a repeat is "
+                                                   "prevented"}
+
+
 def propose(cost_delta: float, baseline_daily_cost: float, size: str | None,
             cpu_avg_pct: float | None) -> Proposal:
     """`cost_delta` is the anomaly's excess over its expected cost; `baseline_daily_cost` is the main

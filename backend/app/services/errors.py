@@ -32,3 +32,11 @@ class ConflictError(ServiceError):
 
 class AIUnavailableError(ServiceError):
     status_code = 503
+
+
+class RateLimitedError(ServiceError):
+    status_code = 429
+
+    def __init__(self, detail: str, retry_after: int):
+        super().__init__(detail)
+        self.retry_after = retry_after       # seconds, sent as the Retry-After header

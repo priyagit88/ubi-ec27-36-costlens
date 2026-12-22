@@ -56,6 +56,22 @@ def _reflect(engine: Engine) -> MetaData:
     return meta
 
 
+def _fit(table, rows: list[dict]) -> list[dict]:
+    """Cut text longer than its column, so one odd value in a real export can't fail the whole load.
+    Columns are sized for real FOCUS data (migration 0007); this is the last line of defence."""
+    limits = {c.name: c.type.length for c in table.columns if getattr(c.type, "length", None)}
+    cut: dict[str, int] = {}
+    for row in rows:
+        for name, limit in limits.items():
+            value = row.get(name)
+            if isinstance(value, str) and len(value) > limit:
+                row[name] = value[:limit]
+                cut[name] = cut.get(name, 0) + 1
+    if cut:
+        log.warning(f"{table.name}: values longer than their column were cut: {cut}")
+    return rows
+
+
 def _records(df: pd.DataFrame, period: str) -> list[dict]:
     rows = df.assign(period=period).to_dict("records")
     for row in rows:                        # parquet dates may come back as Timestamps
@@ -170,29 +186,30 @@ def publish(storage: StorageAdapter, engine: Engine, start: date, end: date, pro
     with engine.begin() as conn:            # one transaction: all of it or none of it
         for provider in providers:
             focus = tables["billing_focus"]
-            rows = _focus_records(read_silver(storage, provider, period), provider, period)
+            rows = _fit(focus, _focus_records(read_silver(storage, provider, period), provider, period))
             conn.execute(delete(focus).where(focus.c.provider == provider, focus.c.period == period))
             if rows:
                 conn.execute(focus.insert(), rows)
             loaded["billing_focus"] += len(rows)
 
             costs = tables["daily_team_cost"]
-            rows = _records(read_gold(storage, "daily_team_cost", provider, period), period)
+            rows = _fit(costs, _records(read_gold(storage, "daily_team_cost", provider, period), period))
             conn.execute(delete(costs).where(costs.c.provider == provider, costs.c.period == period))
             if rows:
                 conn.execute(costs.insert(), rows)
             loaded["daily_team_cost"] += len(rows)
 
             usage = tables["resource_usage"]
-            rows = _usage_records(storage, provider, period)
+            rows = _fit(usage, _usage_records(storage, provider, period))
             conn.execute(delete(usage).where(usage.c.provider == provider, usage.c.period == period))
             if rows:
                 conn.execute(usage.insert(), rows)
             loaded["resource_usage"] += len(rows)
 
+            anomalies = tables["cost_anomalies"]
             loaded["cost_anomalies"] += _upsert_anomalies(
-                conn, tables["cost_anomalies"], provider, period,
-                _records(read_gold(storage, "cost_anomalies", provider, period), period),
+                conn, anomalies, provider, period,
+                _fit(anomalies, _records(read_gold(storage, "cost_anomalies", provider, period), period)),
             )
 
             dq = tables["dq_results"]

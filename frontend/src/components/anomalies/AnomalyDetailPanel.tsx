@@ -7,6 +7,7 @@ import { AnomalySeriesChart } from '../charts/AnomalySeriesChart'
 import { ErrorBox, Loading } from '../PageStates'
 import { SeverityBadge, StatusBadge } from './Badges'
 import { RecommendationSection } from './RecommendationSection'
+import { SlackPreview } from './SlackPreview'
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -144,6 +145,8 @@ export function AnomalyDetailPanel({
           </div>
 
           <RecommendationSection key={shown.anomaly_id} anomalyId={shown.anomaly_id} canDraft={canEdit(shown.team)} />
+
+          <SlackPreview key={`slack-${shown.anomaly_id}`} anomalyId={shown.anomaly_id} />
 
           <History entries={shown.history} />
 

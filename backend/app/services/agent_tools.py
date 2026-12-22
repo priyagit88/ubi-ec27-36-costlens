@@ -1,4 +1,4 @@
-"""The Optimisation Agent's tools for one anomaly: database reads bound to that anomaly (ai/agent.py)."""
+"""Database and retrieval reads behind the Optimisation Agent's tools, for one anomaly (ai/agent.py)."""
 
 from datetime import timedelta
 
@@ -62,8 +62,13 @@ def resource_usage(db: Session, anomaly: CostAnomaly, resource_id: str | None) -
             "memory_avg_pct": round(float(memory), 1)}
 
 
-def policy_sections(db: Session, llm: OllamaClient, anomaly: CostAnomaly) -> list[dict]:
-    hits = policy.search(db, llm, f"Cost anomaly of {anomaly.severity} severity on {anomaly.service_name}: "
-                                  "idle or oversized resource, response time and approval", POLICY_HITS,
-                         only=ANOMALY_POLICIES)
+def default_policy_query(anomaly: CostAnomaly) -> str:
+    return (f"Cost anomaly of {anomaly.severity} severity on {anomaly.service_name}: "
+            "idle or oversized resource, response time and approval")
+
+
+def policy_sections(db: Session, llm: OllamaClient, anomaly: CostAnomaly,
+                    query: str | None = None) -> list[dict]:
+    """The search_policy tool: top sections for the query, only from the anomaly-related policies."""
+    hits = policy.search(db, llm, query or default_policy_query(anomaly), POLICY_HITS, only=ANOMALY_POLICIES)
     return [{"doc_id": h.doc_id, "title": h.doc_title, "section": h.section, "text": h.content} for h in hits]

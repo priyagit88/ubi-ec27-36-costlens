@@ -15,10 +15,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
-from ai.agent import run_agent
+from ai.agent import MAX_MODEL_TURNS, AgentState, ToolError, latest_output, ok_calls, run_agent
 from ai.llm import LLMError, OllamaClient
-from ai.recommend import Proposal, propose
+from ai.recommend import ACTIONS, Proposal, estimate, propose
 from app.auth import visible_team
+from app.core.config import get_settings
 from app.models import CostAnomaly, Recommendation, User
 from app.schemas.common import Page
 from app.schemas.recommendations import RecommendationFilters, RecommendationOut
@@ -80,28 +81,100 @@ def list_recommendations(db: Session, user: User, filters: RecommendationFilters
 
 def draft(db: Session, llm: OllamaClient, anomaly: CostAnomaly) -> tuple[Proposal, str, dict]:
     """Run the agent for one anomaly: (proposal, explanation, evidence). Nothing is saved, so the
-    evaluation can use it too."""
-    drivers = agent_tools.cost_drivers(db, anomaly)
-    main = drivers[0] if drivers else None
-    usage = agent_tools.resource_usage(db, anomaly, main["resource_id"] if main else None)
-    proposal = propose(float(anomaly.cost_delta), main["normal_daily_cost"] if main else 0.0,
-                       usage.get("size"), usage.get("cpu_avg_pct"))
+    evaluation can use it too. The four tools are bound to this anomaly (ai/agent.py)."""
+    cache: dict[str, object] = {}
+
+    def drivers() -> list[dict]:
+        if "drivers" not in cache:
+            cache["drivers"] = agent_tools.cost_drivers(db, anomaly)
+        return cache["drivers"]  # type: ignore[return-value]
+
+    def top() -> dict | None:
+        return drivers()[0] if drivers() else None
+
+    def usage_of(resource: str | None) -> dict:
+        key = f"usage:{resource}"
+        if key not in cache:
+            cache[key] = agent_tools.resource_usage(db, anomaly, resource)
+        return cache[key]  # type: ignore[return-value]
+
     facts = {
+        "anomaly_id": anomaly.anomaly_id,
         "team": anomaly.team, "environment": anomaly.environment, "provider": anomaly.provider,
         "service": anomaly.service_name, "date": anomaly.usage_date.isoformat(),
         "actual_cost_usd": round(float(anomaly.actual_cost), 2),
         "expected_cost_usd": round(float(anomaly.expected_cost), 2), "severity": anomaly.severity,
     }
-    tools = {
-        "get_cost_drivers": lambda: drivers,
-        "get_resource_usage": lambda: usage,
-        "search_policy": lambda: agent_tools.policy_sections(db, llm, anomaly),
-    }
-    state = run_agent(llm, facts, tools, asdict(proposal))
+
+    def get_anomaly(args: dict) -> dict:
+        if str(args.get("id", "")).strip() != anomaly.anomaly_id:
+            raise ToolError(f"this run investigates anomaly {anomaly.anomaly_id} only")
+        return {**facts, "cost_drivers": drivers()}
+
+    def get_resource_usage(args: dict) -> dict:
+        resource = str(args.get("resource", "")).strip()
+        allowed = [d["resource_id"] for d in drivers()]
+        if resource not in allowed:
+            raise ToolError("not one of this anomaly's cost drivers; use one of: "
+                            + (", ".join(allowed) or "none (no resource ids)"))
+        return usage_of(resource)
+
+    def search_policy(args: dict) -> list[dict]:
+        query = str(args.get("query", "")).strip()
+        if len(query) < 3:
+            raise ToolError("query must be at least 3 characters")
+        return agent_tools.policy_sections(db, llm, anomaly, query[:300])
+
+    def basis() -> tuple[float, float, str | None, float | None]:
+        main = top()
+        usage = usage_of(main["resource_id"]) if main else {}
+        return (float(anomaly.cost_delta), main["normal_daily_cost"] if main else 0.0,
+                usage.get("size"), usage.get("cpu_avg_pct"))
+
+    def estimate_savings(args: dict) -> dict:
+        action = str(args.get("action", "")).strip().lower()
+        if action not in ACTIONS:
+            raise ToolError(f"action must be one of {', '.join(ACTIONS)}")
+        return estimate(action, *basis())
+
+    def need_anomaly(state: AgentState) -> dict | None:
+        return None if latest_output(state, "get_anomaly") else {"id": anomaly.anomaly_id}
+
+    def need_usage(state: AgentState) -> dict | None:
+        main = top()
+        if not main or latest_output(state, "get_resource_usage", resource=main["resource_id"]) is not None:
+            return None
+        return {"resource": main["resource_id"]}
+
+    def need_policy(state: AgentState) -> dict | None:
+        query = agent_tools.default_policy_query(anomaly)
+        return None if ok_calls(state, "search_policy") else {"query": query}
+
+    settings = get_settings()
+    state = run_agent(
+        llm, anomaly.anomaly_id,
+        tools={"get_anomaly": get_anomaly, "get_resource_usage": get_resource_usage,
+               "search_policy": search_policy, "estimate_savings": estimate_savings},
+        needed=[("get_anomaly", need_anomaly), ("get_resource_usage", need_usage),
+                ("search_policy", need_policy)],
+        decide=lambda _state: asdict(propose(*basis())),
+        timeout=settings.agent_timeout_seconds, max_tool_calls=settings.agent_max_tool_calls,
+    )
+    proposal = Proposal(**state["proposal"])
+    policies: list[dict] = []
+    for call in ok_calls(state, "search_policy"):
+        for p in call["output"] if isinstance(call["output"], list) else []:
+            cited = {k: p[k] for k in ("doc_id", "title", "section")}
+            if cited not in policies:
+                policies.append(cited)
+    main = top()
     evidence = {
-        "anomaly": facts, "cost_drivers": drivers, "usage": usage, "tool_calls": state["trace"],
-        "policies": [{k: p[k] for k in ("doc_id", "title", "section")}
-                     for p in state["results"]["search_policy"]],
+        "anomaly": facts, "cost_drivers": drivers(),
+        "usage": usage_of(main["resource_id"] if main else None),
+        "tool_calls": state["trace"], "steps": state["steps"], "policies": policies,
+        "stopped_by": state["stopped_by"], "model_turns": state["turns"],
+        "limits": {"max_model_turns": MAX_MODEL_TURNS, "max_tool_calls": settings.agent_max_tool_calls,
+                   "timeout_seconds": settings.agent_timeout_seconds},
     }
     return proposal, state["explanation"] or proposal.savings_basis, evidence
 

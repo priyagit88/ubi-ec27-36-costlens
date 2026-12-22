@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { renderAs } from '../test/helpers'
+import { CHECKOUT_VIEWER, PAYMENTS_LEAD, renderAs } from '../test/helpers'
 import { AppHeader } from './AppHeader'
 
 // jsdom applies no CSS, so the desktop link row is always in the DOM; these tests cover the ☰ menu.
@@ -16,7 +16,7 @@ describe('AppHeader', () => {
     const menu = document.getElementById('mobile-menu')!
     expect(screen.getByRole('button', { name: 'Close menu' })).toHaveAttribute('aria-expanded', 'true')
     expect(within(menu).getAllByRole('link').map((l) => l.textContent)).toEqual(
-      ['Dashboard', 'Costs', 'Anomalies', 'Budgets', 'Data health', 'Assistant', 'Account'])
+      ['Dashboard', 'Costs', 'Anomalies', 'Optimisation', 'Budgets', 'Data health', 'Assistant', 'Account'])
 
     await userEvent.click(within(menu).getByRole('link', { name: 'Anomalies' }))
     expect(screen.getByTestId('url')).toHaveTextContent('/anomalies')
@@ -32,6 +32,15 @@ describe('AppHeader', () => {
     expect(menu.getByText('FinOps analyst')).toBeInTheDocument()
     await userEvent.click(menu.getByRole('button', { name: 'Log out' }))
     expect(auth.logout).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows Approvals only to the approver role', () => {
+    const links = () => within(screen.getByRole('navigation', { name: 'Main' })).getAllByRole('link').map((l) => l.textContent)
+    const { unmount } = renderAs(<AppHeader />, { user: PAYMENTS_LEAD })
+    expect(links()).toContain('Approvals')
+    unmount()
+    renderAs(<AppHeader />, { user: CHECKOUT_VIEWER })
+    expect(links()).not.toContain('Approvals')
   })
 
   it('marks the current page', () => {

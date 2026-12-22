@@ -45,11 +45,18 @@ def assistant_summary(rows: list[dict]) -> dict[str, str]:
 
 
 def agent_summary(rows: list[dict]) -> dict[str, str]:
-    """`rows`: {by_model: [tool names], tools: total tools, ungrounded: [numbers], seconds}."""
+    """`rows`: {by_model: [distinct tool names], tools: total tools, ungrounded: [numbers], seconds,
+    citations: policy sections cited (optional), errors: failed tool calls (optional)}."""
     total = sum(r["tools"] for r in rows)
     by_model = sum(len(r["by_model"]) for r in rows)
     times = sorted(r["seconds"] for r in rows)
+    cited = {} if any("citations" not in r for r in rows) else {
+        # AC-04: every recommendation cites at least one valid policy section
+        "Recommendations citing at least 1 policy section": share(sum(r["citations"] > 0 for r in rows),
+                                                                 len(rows)),
+    }
     return {
+        **cited,
         "Tool calls made by the model itself": share(by_model, total),
         "Runs where the model called every tool": share(sum(len(r["by_model"]) == r["tools"] for r in rows),
                                                         len(rows)),

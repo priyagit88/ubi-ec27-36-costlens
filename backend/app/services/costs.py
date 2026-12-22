@@ -1,12 +1,17 @@
 """Cost queries over daily_team_cost (decisions.md D-039, D-041). The caller passes filters whose team is
 already limited to what the user may see (app.routers.costs does that)."""
 
+from datetime import timedelta
+
 from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.models import DailyTeamCost
 from app.schemas.costs import (
     BreakdownItem,
+    CommitmentParams,
+    CommitmentPoint,
+    CommitmentSimulation,
     CostBreakdown,
     CostFilters,
     CostListFilters,
@@ -180,4 +185,75 @@ def untagged_report(db: Session) -> UntaggedReport:
     return UntaggedReport(
         untagged_cost=round(untagged_total, 2), total_cost=round(grand_total, 2),
         share=share(untagged_total, grand_total), months=months, top_services=top_services,
+    )
+
+
+# --- FR-S01 commitment discount simulation ---------------------------------------------------------------
+DAYS_PER_MONTH = 30
+COMMITMENT_CATEGORY = "Compute"        # savings plans / reserved capacity cover compute
+
+
+def _replay(daily: list[float], commit: float, discount: float) -> tuple[float, float]:
+    """(cost with the commitment, utilisation). Each day the commitment is paid at its discounted price
+    whatever the usage; usage above it is paid on demand; unused commitment is lost."""
+    paid = used = 0.0
+    for spend in daily:
+        covered = min(spend, commit)
+        paid += commit * (1 - discount) + (spend - covered)
+        used += covered
+    utilisation = used / (commit * len(daily)) if commit and daily else 0.0
+    return paid, utilisation
+
+
+def commitment_simulation(db: Session, p: CommitmentParams) -> CommitmentSimulation:
+    """Replay the last `window_days` of compute spend with a commitment in place (an estimate, not a quote:
+    real commitments are hourly, per region or family, and priced per provider)."""
+    scope = [DailyTeamCost.service_category == COMMITMENT_CATEGORY]
+    if p.provider:
+        scope.append(DailyTeamCost.provider == p.provider)
+    if p.team:
+        scope.append(DailyTeamCost.team == p.team)
+    last = db.scalar(select(func.max(DailyTeamCost.usage_date)).where(*scope))
+    note = ("Estimate: the last days of compute spend replayed day by day. A commitment is paid every day "
+            "at its discount; usage above it is paid on demand; unused commitment is lost. Real savings "
+            "plans are hourly and priced per provider, region and term.")
+    if last is None:
+        return CommitmentSimulation(window_start=None, window_end=None, days=0, coverage=p.coverage,
+                                    discount_pct=p.discount_pct, on_demand_cost=0, cost_with_commitment=0,
+                                    savings=0, savings_pct=0, monthly_on_demand=0, monthly_commitment=0,
+                                    monthly_savings=0, utilisation=0, recommended_coverage=0, curve=[],
+                                    note=note)
+    first = last - timedelta(days=p.window_days - 1)
+    rows = dict(db.execute(
+        select(DailyTeamCost.usage_date, func.sum(DailyTeamCost.billed_cost))
+        .where(*scope, DailyTeamCost.usage_date.between(first, last))
+        .group_by(DailyTeamCost.usage_date)
+    ).all())
+    days = (last - first).days + 1
+    daily = [float(rows.get(first + timedelta(days=i), 0)) for i in range(days)]   # a quiet day costs 0
+    on_demand = sum(daily)
+    average = on_demand / days
+    discount = p.discount_pct / 100
+
+    def monthly(total: float) -> float:
+        return round(total / days * DAYS_PER_MONTH, 2)
+
+    curve = []
+    for step in range(0, 31):                                   # 0% .. 150% of the average, by 5%
+        coverage = step * 0.05
+        paid, used = _replay(daily, average * coverage, discount)
+        curve.append(CommitmentPoint(coverage=round(coverage, 2), monthly_savings=monthly(on_demand - paid),
+                                     utilisation=round(used, 4)))
+    best = max(curve, key=lambda c: (c.monthly_savings, -c.coverage))
+    commit = average * p.coverage
+    paid, used = _replay(daily, commit, discount)
+    return CommitmentSimulation(
+        window_start=first, window_end=last, days=days, coverage=p.coverage, discount_pct=p.discount_pct,
+        on_demand_cost=round(on_demand, 2), cost_with_commitment=round(paid, 2),
+        savings=round(on_demand - paid, 2),
+        savings_pct=round((on_demand - paid) / on_demand, 4) if on_demand else 0,
+        monthly_on_demand=monthly(on_demand),
+        monthly_commitment=round(commit * (1 - discount) * DAYS_PER_MONTH, 2),
+        monthly_savings=monthly(on_demand - paid), utilisation=round(used, 4),
+        recommended_coverage=best.coverage, curve=curve, note=note,
     )

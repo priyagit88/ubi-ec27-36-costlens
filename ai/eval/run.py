@@ -61,9 +61,13 @@ def evaluate_agent(db, llm) -> list[dict]:
         proposal, explanation, evidence = recommendations.draft(db, llm, anomaly)
         seconds = time.perf_counter() - started
         known = [evidence, vars(proposal), [texts[p["doc_id"], p["section"]] for p in evidence["policies"]]]
+        valid = [p for p in evidence["policies"] if (p["doc_id"], p["section"]) in texts]
+        model_ok = [t["tool"] for t in evidence["tool_calls"]
+                    if t["called_by"] == "model" and t["status"] == "ok"]
         rows.append({
             "anomaly_id": anomaly.anomaly_id, "action": proposal.action, "tools": len(TOOLS),
-            "by_model": [t["tool"] for t in evidence["tool_calls"] if t["called_by"] == "model"],
+            "by_model": sorted(set(model_ok)), "citations": len(valid),
+            "stopped_by": evidence["stopped_by"],
             "ungrounded": ungrounded_numbers(explanation, known), "seconds": seconds,
             "explanation": explanation,
         })
@@ -98,9 +102,11 @@ def report(llm, pdf: list[dict], basic: list[dict], hard: list[dict], runs: list
               "The action and savings come from fixed rules, so these measures cover only the model's part. "
               "The "
               "number check finds invented figures, not figures used wrongly.",
-              "", "| Anomaly | Action | Tools the model called | Unsupported numbers |", "|---|---|---|---|"]
+              "", "| Anomaly | Action | Tools the model called | Policy sections cited | Stopped by | "
+              "Unsupported numbers |", "|---|---|---|---|---|---|"]
     lines += [f"| {r['anomaly_id']} | {r['action']} | {', '.join(r['by_model']) or 'none'} | "
-              f"{', '.join(r['ungrounded']) or 'none'} |" for r in runs]
+              f"{r['citations']} | {r['stopped_by']} | {', '.join(r['ungrounded']) or 'none'} |"
+              for r in runs]
     lines += ["", "### Explanations", ""]
     lines += [f"- **{r['anomaly_id']}:** {' '.join(r['explanation'].split())}" for r in runs]
     return "\n".join(lines)

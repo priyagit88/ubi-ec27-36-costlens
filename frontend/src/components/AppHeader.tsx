@@ -1,12 +1,17 @@
 import { useState } from 'react'
 import { NavLink } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
+import type { Role } from '../api'
 import { ROLE_LABELS } from '../format'
 
-const LINKS = [
+// `roles`: shown only to these roles (role-aware navigation, assignment 6.1). The server enforces the same
+// rules; hiding a link is only so nobody is offered an action they can't take.
+const ALL_LINKS: { to: string; label: string; roles?: Role[] }[] = [
   { to: '/', label: 'Dashboard' },
   { to: '/costs', label: 'Costs' },
   { to: '/anomalies', label: 'Anomalies' },
+  { to: '/optimisation', label: 'Optimisation' },
+  { to: '/approvals', label: 'Approvals', roles: ['team_lead'] },
   { to: '/budgets', label: 'Budgets' },
   { to: '/data-health', label: 'Data health' },
   { to: '/assistant', label: 'Assistant' },
@@ -16,11 +21,12 @@ const LINKS = [
 const linkClass = ({ isActive }: { isActive: boolean }) => `nav__link${isActive ? ' is-active' : ''}`
 
 // Top bar on every logged-in page: app name, page links, who is logged in, log out.
-// Below 1024 px (md..lg can't fit seven links + the user area) the links fold into a ☰ menu (Step F.3, D-049).
+// Below 1024 px (md..lg can't fit the links + the user area) the links fold into a ☰ menu (Step F.3, D-049).
 export function AppHeader() {
   const { user, logout } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
   if (!user) return null
+  const LINKS = ALL_LINKS.filter((link) => !link.roles || link.roles.includes(user.role))
 
   const logoutButton = (
     <button type="button" onClick={logout} className="btn">

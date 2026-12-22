@@ -72,7 +72,8 @@ def check_provider(
     results.append(_result("required_focus_columns_present", "error", len(missing), total, details, ctx))
 
     # 2. BilledCost numeric: raw values that are not empty but cannot be read as a number
-    raw = bronze_raw.get(RAW_COST_COLUMN[provider], pd.Series(dtype=str)).astype(str).str.strip()
+    cost_column = next((c for c in (RAW_COST_COLUMN.get(provider), "BilledCost") if c in bronze_raw), None)
+    raw = (bronze_raw[cost_column] if cost_column else pd.Series(dtype=str)).astype(str).str.strip()
     bad = raw.ne("") & pd.to_numeric(raw, errors="coerce").isna()
     examples = raw[bad].unique()[:3].tolist()
     results.append(_result("billed_cost_numeric", "error", bad.sum(), len(raw),

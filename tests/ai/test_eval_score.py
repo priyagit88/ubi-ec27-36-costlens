@@ -26,3 +26,9 @@ def test_summaries():
     runs = agent_summary([{"by_model": ["a"], "tools": 3, "ungrounded": [], "seconds": 12.4}])
     assert runs["Tool calls made by the model itself"] == "1/3 (33%)"
     assert "| Slowest run, seconds | 12 |" in table(runs)
+
+
+def test_agent_summary_reports_policy_citations():
+    rows = [{"by_model": ["a"], "tools": 4, "ungrounded": [], "seconds": 1, "citations": 2},
+            {"by_model": [], "tools": 4, "ungrounded": [], "seconds": 1, "citations": 0}]
+    assert agent_summary(rows)["Recommendations citing at least 1 policy section"] == "1/2 (50%)"

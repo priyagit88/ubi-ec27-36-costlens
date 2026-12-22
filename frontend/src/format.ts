@@ -60,7 +60,9 @@ export function shortDate(isoDay: string): string {
   })
 }
 
-const PROVIDER_NAMES: Record<string, string> = { aws: 'AWS', azure: 'Azure' }
+const PROVIDER_NAMES: Record<string, string> = {
+  aws: 'AWS', azure: 'Azure', gcp: 'Google Cloud', oracle: 'Oracle Cloud', alibaba: 'Alibaba Cloud', ibm: 'IBM Cloud',
+}
 export const providerName = (id: string) => PROVIDER_NAMES[id] ?? id
 
 // Team ids are kebab-case ("data-platform"); "untagged" is spend without a team tag.

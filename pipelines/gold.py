@@ -27,13 +27,16 @@ GRAIN = ["usage_date", "provider", "team", "environment", "cost_center", "servic
 GOLD_COLUMNS = [*GRAIN, "billed_cost", "effective_cost", "line_count"]
 
 
-def aggregate_daily(silver: pd.DataFrame) -> pd.DataFrame:
-    """Sum Silver lines into one row per day and team/environment/service."""
+def aggregate_daily(silver: pd.DataFrame, provider: str | None = None) -> pd.DataFrame:
+    """Sum Silver lines into one row per day and team/environment/service.
+
+    `provider` is the partition key (aws, azure, oracle, ...). A FOCUS file says "Microsoft" in
+    ProviderName, so the key, not the name, is what the API filters on."""
     df = pd.DataFrame(
         {
             # Daily charges start at 00:00 UTC, so the UTC calendar date is the usage day.
             "usage_date": silver["ChargePeriodStart"].dt.tz_convert("UTC").dt.date,
-            "provider": silver["ProviderName"].str.lower(),
+            "provider": provider or silver["ProviderName"].str.lower(),
             "team": silver["x_Team"],
             "environment": silver["x_Environment"],
             "cost_center": silver["x_CostCenter"],
@@ -80,7 +83,7 @@ def build_daily_team_cost(
     period = period_label(start, end)
     results = {}
     for provider in providers:
-        gold = aggregate_daily(read_silver(storage, provider, period))
+        gold = aggregate_daily(read_silver(storage, provider, period), provider)
         write_gold(storage, "daily_team_cost", provider, period, gold)
         results[provider] = gold
     return results

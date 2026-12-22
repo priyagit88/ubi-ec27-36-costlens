@@ -29,7 +29,10 @@ export type User = {
 }
 
 export type Health = {
-  status: string
+  status: 'ok' | 'degraded' | 'down' // degraded = the AI models are not ready, everything else works
+  version?: string
+  uptime_seconds?: number
+  database_ms?: number | null
   database: 'up' | 'down'
   ai: 'up' | 'no_model' | 'down' // local AI models (Ollama), decisions.md D-052
 }
@@ -376,10 +379,41 @@ export const askAssistant = (question: string, topic?: string) =>
 
 export type RecommendationStatus = 'pending' | 'approved' | 'rejected' | 'executed'
 
+// The agent's audit trail (ai/agent.py): every tool call with input, output and status, and every step.
+export type ToolCall = {
+  step: number
+  tool: string
+  called_by: 'model' | 'agent'
+  input: Record<string, unknown>
+  output: unknown
+  status: 'ok' | 'repeat' | 'refused' | 'error'
+  error: string | null
+  ms: number
+}
+
+export type AgentStep =
+  | { kind: 'model'; step: number; turn: number; asked_for: string[]; text: string; ms: number }
+  | ({ kind: 'tool' } & Omit<ToolCall, 'output'>)
+  | { kind: 'stop'; step: number; reason: string }
+  | { kind: 'explain'; step: number; ms?: number; skipped?: string }
+
+export type RecommendationEvidence = {
+  tool_calls?: ToolCall[]
+  steps?: AgentStep[]
+  policies?: { doc_id: string; title: string; section: string }[]
+  stopped_by?: string
+  model_turns?: number
+  limits?: { max_model_turns: number; max_tool_calls: number; timeout_seconds: number }
+}
+
 export type Recommendation = {
   id: number
   anomaly_id: string
   team: string
+  provider?: string
+  service_name?: string
+  created_at?: string
+  evidence?: RecommendationEvidence
   resource_id: string | null
   action: 'stop' | 'resize' | 'investigate'
   current_size: string | null
@@ -401,6 +435,10 @@ export type Recommendation = {
 export const fetchRecommendations = (anomalyId: string) =>
   request<Page<Recommendation>>(`/recommendations${query({ anomaly_id: anomalyId })}`).then((page) => page.items)
 
+// Every recommendation the user may see (the server limits team roles to their team), newest first.
+export const fetchRecommendationPage = (filters: { status?: RecommendationStatus } & Paging) =>
+  request<Page<Recommendation>>(`/recommendations${query(filters)}`)
+
 export const draftRecommendation = (anomalyId: string) =>
   request<Recommendation>(`/recommendations/${encodeURIComponent(anomalyId)}/draft`, { method: 'POST' },
     AI_TIMEOUT_MS)
@@ -414,3 +452,44 @@ export const decideRecommendation = (id: number, decision: 'approved' | 'rejecte
 
 export const executeRecommendation = (id: number) =>
   request<Recommendation>(`/recommendations/${id}/execute`, { method: 'POST' })
+
+// --- FR-S01 commitment discount simulation (an estimate) ---------------------------------------------
+export type CommitmentSimulation = {
+  window_start: string | null
+  window_end: string | null
+  days: number
+  coverage: number
+  discount_pct: number
+  on_demand_cost: number
+  cost_with_commitment: number
+  savings: number
+  savings_pct: number
+  monthly_on_demand: number
+  monthly_commitment: number
+  monthly_savings: number
+  utilisation: number
+  recommended_coverage: number
+  curve: { coverage: number; monthly_savings: number; utilisation: number }[]
+  note: string
+}
+
+export const fetchCommitmentSimulation = (params: {
+  coverage: number; discount_pct: number; window_days: number; provider?: string; team?: string
+}) =>
+  request<CommitmentSimulation>(`/costs/commitment-simulation${query({
+    coverage: String(params.coverage), discount_pct: String(params.discount_pct),
+    window_days: String(params.window_days), provider: params.provider, team: params.team,
+  })}`)
+
+// --- FR-S02 Slack-style notification preview (nothing is sent) ---------------------------------------
+export type SlackText = { type: string; text: string }
+export type SlackBlock = {
+  type: string
+  text?: SlackText
+  fields?: SlackText[]
+  elements?: { type: string; text?: SlackText | string; url?: string; style?: string }[]
+}
+export type NotificationPreview = { channel: string; text: string; blocks: SlackBlock[] }
+
+export const fetchNotificationPreview = (anomalyId: string) =>
+  request<NotificationPreview>(`/anomalies/${encodeURIComponent(anomalyId)}/notification`)

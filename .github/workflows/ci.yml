@@ -102,6 +102,9 @@ jobs:
       - name: Build pipeline image
         run: docker build -f pipelines/Dockerfile -t costlens-pipeline:ci .
 
+      - name: Build pipeline Lambda image (S3 trigger, assignment 6.8)
+        run: docker build -f pipelines/Dockerfile.lambda -t costlens-pipeline-lambda:ci .
+
       - name: Build frontend image
         run: docker build -t costlens-frontend:ci frontend
 

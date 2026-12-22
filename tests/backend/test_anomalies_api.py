@@ -216,3 +216,22 @@ def test_audit_list_is_for_admin_and_finops_only(api):
     assert api("finops", "GET", "/audit", params={"limit": 0}).status_code == 422
     # Read-only API: no way to change or delete an entry.
     assert api("admin", "DELETE", "/audit").status_code == 405
+
+
+# ---------- FR-S02 Slack-style notification preview ----------
+
+def test_notification_preview_is_slack_block_kit(api):
+    body = api("finops", "GET", "/anomalies/anom-payments1/notification").json()
+    assert body["channel"] == "#finops-payments"
+    assert "Critical cost anomaly" in body["text"] and "$400.00" in body["text"]
+    kinds = [b["type"] for b in body["blocks"]]
+    assert kinds[0] == "header" and kinds[-2:] == ["actions", "context"]
+    fields = {f["text"].split("\n")[0]: f["text"].split("\n")[1] for f in body["blocks"][1]["fields"]}
+    assert fields["*Actual*"] == "$400.00" and fields["*Expected*"] == "$100.00 (+300%)"
+    assert body["blocks"][-2]["elements"][0]["url"].endswith("/anomalies?id=anom-payments1")
+
+
+def test_notification_preview_follows_visibility(api):
+    assert api("team_lead", "GET", "/anomalies/anom-payments1/notification").status_code == 200
+    assert api("viewer", "GET", "/anomalies/anom-payments1/notification").status_code == 404
+    assert api("finops", "GET", "/anomalies/nope/notification").status_code == 404

@@ -4,25 +4,18 @@ import {
   type Recommendation,
 } from '../../api'
 import { moneyCents } from '../../format'
-
-const STATUS_WORD = {
-  pending: 'Waiting for the team lead',
-  approved: 'Approved, not yet carried out',
-  rejected: 'Rejected',
-  executed: 'Carried out (simulated)',
-}
-
-function actionText(r: Recommendation): string {
-  if (r.action === 'stop') return 'Stop the idle resource'
-  if (r.action === 'resize') return `Resize from ${r.current_size} to ${r.target_size}`
-  return 'Investigate the spike'
-}
+import { actionText, STATUS_WORD } from './recommendationText'
+import { AgentTrace } from '../optimisation/AgentTrace'
 
 const message = (err: unknown) => (err instanceof ApiError ? err.message : "Can't reach the API, or it took too long")
 
 // The latest recommendation for one anomaly: ask the agent for one, approve or reject it, run it.
 // Which buttons show comes from the server (can_decide / can_execute), which also enforces the rules.
-export function RecommendationSection({ anomalyId, canDraft }: { anomalyId: string; canDraft: boolean }) {
+export function RecommendationSection({ anomalyId, canDraft, traceOpen = false }: {
+  anomalyId: string
+  canDraft: boolean
+  traceOpen?: boolean
+}) {
   const [latest, setLatest] = useState<Recommendation | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
@@ -70,6 +63,7 @@ export function RecommendationSection({ anomalyId, canDraft }: { anomalyId: stri
           <p className="muted small">{latest.savings_basis}</p>
           <p className="small">{latest.explanation}</p>
           <p className="muted small">Explanation written by AI. Check it against the figures above.</p>
+          <AgentTrace evidence={latest.evidence} open={traceOpen} />
           <p className="small">
             <span className="strong">{STATUS_WORD[latest.status]}</span>
             {latest.decided_by && ` · decided by ${latest.decided_by}`}

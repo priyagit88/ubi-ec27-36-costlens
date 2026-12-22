@@ -164,6 +164,23 @@ def test_agent_drafts_from_the_evidence(env):
     assert audit_actions(call) == ["recommendation.created"]
 
 
+def test_each_run_stores_a_full_tool_trace_for_audit(env):
+    """AC-13 / 6.6: tool calls with inputs, outputs and status, every step, the limits and the outcome."""
+    call, _, _ = env
+    evidence = call("finops", "POST", DRAFT).json()["evidence"]
+    calls = evidence["tool_calls"]
+    assert [c["tool"] for c in calls] == ["get_anomaly", "get_resource_usage", "search_policy",
+                                          "estimate_savings"]
+    assert calls[0]["input"] == {"id": "anom-payments1"} and calls[0]["output"]["cost_drivers"]
+    assert calls[1]["input"] == {"resource": IDLE} and calls[1]["output"]["cpu_avg_pct"] is not None
+    assert calls[3]["input"] == {"action": "stop"} and calls[3]["output"]["justified"] is True
+    assert all(c["status"] == "ok" and isinstance(c["ms"], int) for c in calls)
+    assert [s["kind"] for s in evidence["steps"]][:2] == ["model", "stop"]
+    assert evidence["stopped_by"] == "model_done" and evidence["model_turns"] == 1
+    assert evidence["limits"] == {"max_model_turns": 5, "max_tool_calls": 8, "timeout_seconds": 150.0}
+    assert evidence["policies"] and all(p["doc_id"] for p in evidence["policies"])
+
+
 def test_who_may_draft_and_see(env):
     call, _, _ = env
     assert call("viewer.checkout", "POST", DRAFT).status_code == 404            # another team's
