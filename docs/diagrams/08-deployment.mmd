@@ -1,0 +1,24 @@
+%% Local deployment with Docker Compose (docker-compose.yml). Ports are the defaults.
+flowchart TB
+  subgraph HOST["Laptop: docker compose up --build -d"]
+    FE["frontend<br/>nginx :8080"]
+    BE["backend<br/>uvicorn :8000<br/>runs Alembic + seed on start"]
+    DB[("db<br/>pgvector/pgvector:pg16 :5432<br/>volume pgdata")]
+    OL["ollama :11434 (internal only)<br/>volume ollama"]
+    PULL["ollama-pull<br/>downloads models once"]
+    PIPE["pipeline<br/>one-off job, then exits"]
+    subgraph S3P["profile s3 (optional)"]
+      MINIO["minio :9000 / :9001<br/>S3 stand-in"]
+      INIT["s3-init<br/>creates bucket"]
+      PS3["pipeline-s3"]
+      LAM["lambda :9100<br/>AWS Lambda emulator"]
+    end
+  end
+  FE --> BE
+  BE --> DB
+  BE --> OL
+  PULL --> OL
+  PIPE --> DB
+  PS3 --> MINIO
+  LAM --> MINIO
+  PS3 --> DB

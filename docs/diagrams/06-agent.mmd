@@ -1,0 +1,23 @@
+%% Optimisation Agent: the model gathers evidence with tools; fixed rules decide the action and the saving.
+sequenceDiagram
+  autonumber
+  actor U as User
+  participant API as API
+  participant AG as Agent
+  participant LLM as Model
+  participant T as Tools
+  participant DB as Database
+  U->>API: POST draft
+  API->>AG: run (5 turns, 8 calls, 150 s)
+  loop until done or a limit
+    AG->>LLM: evidence + tool list
+    LLM-->>AG: tool call
+    AG->>T: run tool, add to trace
+    T-->>AG: result
+  end
+  AG->>T: run any skipped tool
+  AG->>AG: rules pick action + saving
+  AG->>LLM: explain from evidence
+  LLM-->>AG: explanation
+  AG->>DB: save pending + trace + audit
+  API-->>U: recommendation + trace

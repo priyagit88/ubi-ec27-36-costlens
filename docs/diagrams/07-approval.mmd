@@ -1,0 +1,13 @@
+%% Human approval, enforced by the server (FR-M07, AC-05). Every transition writes an audit_log row
+%% in the same transaction as the status change. Rows are locked while they change.
+stateDiagram-v2
+  [*] --> pending: draft by admin, finops or a team lead (viewer gets 403)
+  pending --> approved: approve (owning team lead only)
+  pending --> rejected: reject (owning team lead only)
+  approved --> executed: carry out (simulated) by admin, finops or owning lead
+  rejected --> [*]: a new draft is allowed
+  executed --> [*]
+  note right of pending
+    Other roles get 403, other teams 404.
+    Execute before approval gives 409.
+  end note

@@ -621,7 +621,7 @@ main.page { animation: page-fade 160ms var(--ease-out) both; }
   .table--stack thead { display: none; }
   .table--stack tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; padding: 14px 2px; border-bottom: var(--rule-hair) solid var(--color-rule); }
   .table--stack tr:last-child { border-bottom: 0; }
-  .table--stack td { display: block; padding: 0; border: 0; text-align: left; white-space: normal; min-width: 0; }
+  .table--stack td { display: block; height: auto; padding: 0; border: 0; text-align: left; white-space: normal; min-width: 0; }
   .table--stack td::before { content: attr(data-label); display: block; margin-bottom: 1px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--color-muted); }
   .table.table--stack td[data-title] { grid-column: 1 / -1; order: -1; font-weight: 600; white-space: normal; }
   .table.table--stack td[data-title]::before { display: none; }

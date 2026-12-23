@@ -1,0 +1,14 @@
+%% Policy assistant (RAG). Chunking: one Markdown "## " section per chunk (22 chunks, 15-59 words).
+flowchart TB
+  MD["6 policies<br/>ai/policies/*.md"] --> CH["One chunk per<br/>## section (22)"]
+  CH --> EM["Embed<br/>nomic-embed-text"]
+  EM --> VS[("policy_chunks<br/>pgvector")]
+  Q["Question + optional<br/>policy filter"] --> QE["Embed the question"]
+  QE --> RET["Top 4 sections<br/>by cosine similarity"]
+  VS --> RET
+  RET --> G1{"Best match<br/>≥ 0.55?"}
+  G1 -->|"no"| DEC["Not found in the<br/>available sources."]
+  G1 -->|"yes"| LLM["qwen3:1.7b<br/>JSON: covered, answer, sources"]
+  LLM --> G2{"Covered, with a<br/>valid source?"}
+  G2 -->|"no"| DEC
+  G2 -->|"yes"| ANS["Answer with citations"]

@@ -1,0 +1,13 @@
+%% Data pipeline and lineage. One command: python -m pipelines.run_pipeline --generate --seed 42
+flowchart TB
+  GEN["Seeded generator, seed 42<br/>AWS-like + Azure-like CSV<br/>50,000 rows each, 90 days"] --> LAND[("landing/")]
+  FOC["or a real FOCUS export<br/>--focus-file"] --> LAND
+  LAND --> BR["Bronze<br/>unchanged copy + manifest<br/>(rows, SHA-256)"]
+  BR --> SI["Silver<br/>billing_focus Parquet<br/>FOCUS columns"]
+  SI --> DQ{"Quality<br/>8 checks per provider"}
+  DQ -->|"error"| STOP["Run failed<br/>exit code 1"]
+  DQ -->|"pass"| GO["Gold<br/>daily_team_cost"]
+  GO --> AN["Anomalies<br/>rolling baseline"]
+  AN --> EV["Evaluate<br/>recall, precision"]
+  EV --> PUB["Publish<br/>one transaction"]
+  PUB --> DB[("PostgreSQL")]
