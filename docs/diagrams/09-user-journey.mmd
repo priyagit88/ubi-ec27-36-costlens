@@ -1,0 +1,29 @@
+%% Main user journey: from an anomaly to an approved, audited action.
+sequenceDiagram
+  autonumber
+  actor F as FinOps analyst
+  actor L as Owning team lead
+  participant UI as Web app
+  participant API as FastAPI
+  participant AG as Agent
+  participant DB as PostgreSQL
+  F->>UI: Sign in
+  UI->>API: POST /auth/login
+  API-->>UI: JWT + role
+  F->>UI: Open Anomalies
+  UI->>API: GET /anomalies
+  API->>DB: rows in the user's team scope
+  API-->>UI: anomalies with expected cost
+  F->>UI: Draft a recommendation
+  UI->>API: POST /recommendations/{anomaly_id}/draft
+  API->>AG: investigate with 4 tools
+  AG-->>API: proposal + step trace
+  API->>DB: save pending + audit row
+  L->>UI: Open Approvals
+  UI->>API: POST /recommendations/{id}/approve
+  API->>API: check role and team (else 403 or 404)
+  API->>DB: approved + audit row, one transaction
+  F->>UI: Carry out (simulated)
+  UI->>API: POST /recommendations/{id}/execute
+  API->>DB: executed + audit row
+  API-->>UI: savings totals on the Dashboard

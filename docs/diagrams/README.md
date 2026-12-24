@@ -369,3 +369,73 @@ flowchart TB
   LAM --> MINIO
   PS3 --> DB
 ```
+
+## 9. Main user journey (sequence)
+
+Source: [`09-user-journey.mmd`](09-user-journey.mmd)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor F as FinOps analyst
+  actor L as Owning team lead
+  participant UI as Web app
+  participant API as FastAPI
+  participant AG as Agent
+  participant DB as PostgreSQL
+  F->>UI: Sign in
+  UI->>API: POST /auth/login
+  API-->>UI: JWT + role
+  F->>UI: Open Anomalies
+  UI->>API: GET /anomalies
+  API->>DB: rows in the user's team scope
+  API-->>UI: anomalies with expected cost
+  F->>UI: Draft a recommendation
+  UI->>API: POST /recommendations/{anomaly_id}/draft
+  API->>AG: investigate with 4 tools
+  AG-->>API: proposal + step trace
+  API->>DB: save pending + audit row
+  L->>UI: Open Approvals
+  UI->>API: POST /recommendations/{id}/approve
+  API->>API: check role and team (else 403 or 404)
+  API->>DB: approved + audit row, one transaction
+  F->>UI: Carry out (simulated)
+  UI->>API: POST /recommendations/{id}/execute
+  API->>DB: executed + audit row
+  API-->>UI: savings totals on the Dashboard
+```
+
+## 10. Data flow
+
+Source: [`10-data-flow.mmd`](10-data-flow.mmd)
+
+```mermaid
+flowchart LR
+  EXP["Billing exports<br/>AWS-like, Azure-like,<br/>or a FOCUS file"] -->|"CSV"| PIPE["Pipeline<br/>Bronze, Silver, Gold"]
+  USE["Daily CPU and<br/>memory usage"] -->|"CSV"| PIPE
+  PIPE -->|"publish"| PG[("PostgreSQL")]
+  POL["6 policy files"] -->|"22 sections"| EMB["Ollama<br/>embeddings"]
+  EMB -->|"vectors"| PG
+  PG -->|"rows, vectors"| API["FastAPI"]
+  API <-->|"prompt, reply"| LLM["Ollama<br/>qwen3:1.7b"]
+  API -->|"JSON"| UI["Web app"]
+  UI -->|"questions, decisions"| API
+  API -->|"drafts, decisions,<br/>audit rows"| PG
+```
+
+## 11. Agent graph (LangGraph nodes)
+
+Source: [`11-agent-graph.mmd`](11-agent-graph.mmd)
+
+```mermaid
+flowchart LR
+  S(["start"]) --> C{"check<br/>time and turn limit"}
+  C -->|"within limits"| M["model<br/>picks tools"]
+  M -->|"tool calls"| T["tools<br/>run and record"]
+  T --> C
+  M -->|"no more calls"| F["fill<br/>run skipped tools"]
+  C -->|"limit reached"| F
+  F --> D["decide<br/>fixed rules"]
+  D --> E["explain<br/>model writes text"]
+  E --> Z(["pending draft"])
+```

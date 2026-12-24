@@ -1,0 +1,12 @@
+%% Data flow: how a billing row becomes a chart, an anomaly and an approved action.
+flowchart LR
+  EXP["Billing exports<br/>AWS-like, Azure-like,<br/>or a FOCUS file"] -->|"CSV"| PIPE["Pipeline<br/>Bronze, Silver, Gold"]
+  USE["Daily CPU and<br/>memory usage"] -->|"CSV"| PIPE
+  PIPE -->|"publish"| PG[("PostgreSQL")]
+  POL["6 policy files"] -->|"22 sections"| EMB["Ollama<br/>embeddings"]
+  EMB -->|"vectors"| PG
+  PG -->|"rows, vectors"| API["FastAPI"]
+  API <-->|"prompt, reply"| LLM["Ollama<br/>qwen3:1.7b"]
+  API -->|"JSON"| UI["Web app"]
+  UI -->|"questions, decisions"| API
+  API -->|"drafts, decisions,<br/>audit rows"| PG

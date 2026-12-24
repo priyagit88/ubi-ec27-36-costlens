@@ -1,11 +1,7 @@
 # CostLens: Multi-Cloud FinOps Cost Intelligence
 
-UsefulBI Pre-Onboarding Engineering Challenge 2027 · Assignment **UBI-EC27-36**
-Candidate: **Priya N** · College: **RV College of Engineering** · Office: Bangalore
-
-CostLens turns the billing exports of two cloud providers into one FOCUS-standard cost table, shows each
-team what it spends, flags unusual spikes, and uses an AI agent to draft a fix that the team lead must
-approve. Everything runs locally with `docker compose up`, with no paid service or API key.
+> UsefulBI Pre-Onboarding Engineering Challenge 2027 · Assignment ID: `UBI-EC27-36` · Candidate: **Priya N** ·
+> RV College of Engineering · Office: Bangalore
 
 | Document | What is in it |
 |---|---|
@@ -15,9 +11,11 @@ approve. Everything runs locally with `docker compose up`, with no paid service 
 | [Architecture decisions](docs/adr/README.md) and [decision log](docs/decisions.md) | 5 ADRs with alternatives and trade-offs |
 | [Test report](docs/test-report.md) and [AI evaluation](docs/ai-evaluation.md) | Measured results |
 
----
+## 1. Overview
 
-## 1. Problem, users and KPIs
+CostLens turns the billing exports of two cloud providers into one FOCUS-standard cost table, shows each
+team what it spends, flags unusual spikes, and uses an AI agent to draft a fix that the team lead must
+approve. Everything runs locally with `docker compose up`, with no paid service or API key.
 
 **Problem.** Each cloud bills in its own format with its own column names. Cost is attributed to teams
 only through tags, which are often missing. Spikes are noticed late, nobody can quickly say why, and
@@ -36,29 +34,14 @@ optimisation advice is generic instead of tied to a resource and a policy.
 | Billing lines mapped to FOCUS, with no null BilledCost | 100% | 100,000 of 100,000, 0 nulls |
 | Dashboard totals equal the raw bills | 0 difference | 0.00 difference across provider, team, date and cost measure filters ($249,469.59 total) |
 | Planted anomalies found (recall) | at least 80% | 90% (18 of 20), precision 100% |
-| Spend attributable to a team (tag coverage) | at least 90% | 95.0% for each provider; the rest shows in the untagged report |
+| Billing rows that carry the mandatory tags | at least 90% | 95.0% for each provider |
+| Spend attributed to a team | not set | 94.5%; the other 5.5% ($13,663) shows in the untagged report |
 | Agent recommendations citing a policy | 100% of 10 runs | 10 of 10 |
 | Approved actions with an audit record | 100% | 100%, and non-approvers get 403 |
 | Dashboard load | under 2 s | 0.54 to 0.86 s in the browser, slowest API call 0.155 s |
-| Time to an explained, policy-cited recommendation | not set | median 28 s on a CPU-only laptop |
+| Time to an explained, policy-cited recommendation | not set | median 28 s, CPU only (slower on an 8 GB laptop) |
 
-## 2. What CostLens does, and why it matters
-
-| Feature | Requirement | Business outcome |
-|---|---|---|
-| Seeded generator for two providers, 90 days, 50,000 rows each, 20 planted anomalies | FR-M01 | Reproducible test data with known answers |
-| Bronze, Silver, Gold pipeline mapping both formats to FOCUS, with 8 quality checks per provider | FR-M02, FR-M03 | One trusted cost table; bad data never reaches the dashboard |
-| Real FOCUS import (`--focus-file`) | FR-M02 | Works with genuine FOCUS exports, tested on 100,000 rows from 4 clouds |
-| Anomaly detection with a same-day-type rolling baseline | FR-M04 | Spikes surface the day after they happen, with the expected cost beside the actual |
-| Dashboard and cost list with filters, search and charts | FR-M05 | Each team sees its own spend; analysts see everything |
-| Policy assistant (RAG) with citations, declining what the policies do not cover | FR-M06 | Policy answers in seconds, never invented |
-| Optimisation Agent with four tools and a stored step trace | FR-M07 | An explained action and estimated saving, with evidence |
-| Team-lead approval enforced by the server, append-only audit log | FR-M07 | No action without the owner's consent; full trail |
-| Untagged cost report, budget vs actual, month-end forecast | FR-G01 to FR-G03 | Close attribution gaps; see overruns before month end |
-| Commitment discount simulator, Slack-style alert preview | FR-S01, FR-S02 | Size savings plans; show what an alert would look like |
-| Data health page: pipeline runs, quality checks, detector recall | 6.4 | Trust in the numbers is visible, not assumed |
-
-## 3. Architecture
+## 2. Architecture
 
 ```mermaid
 flowchart LR
@@ -72,34 +55,86 @@ flowchart LR
   PIPE -->|"publish"| PG
 ```
 
-| Tier | Technology |
+| Tier | Technology | Folder |
+|---|---|---|
+| Presentation | React 19, Vite, JavaScript (JSX), React Router, Recharts, Tailwind CSS, motion | `frontend/` |
+| Application | FastAPI, Pydantic, SQLAlchemy, Alembic, JWT (OAuth2 password flow), Argon2, PostgreSQL 16 | `backend/`, `infra/db/` |
+| Data | Python, pandas, Parquet; local folders or S3 through one storage adapter; AWS Lambda handler | `pipelines/`, `data/sample/` |
+| AI | Ollama with `qwen3:1.7b` (chat, tool calling) and `nomic-embed-text` (embeddings), pgvector, LangGraph | `ai/` |
+| DevOps | Docker, Docker Compose, GitHub Actions (lint, tests, coverage, image builds, gitleaks) | `docker-compose.yml`, `.github/workflows/` |
+| Tests and documents | pytest, Vitest; runbook, slides, diagrams, ADRs | `tests/`, `frontend/src/`, `docs/` |
+
+All diagrams are in [docs/diagrams](docs/diagrams/README.md).
+
+## 3. Features
+
+Each feature is listed with its requirement ID and the business outcome it supports.
+
+**Must have**
+
+- [x] **FR-M01** – Seeded billing generator: 2 providers, 90 days, 50,000 rows each, 20 planted anomalies. *Reproducible test data with known answers.*
+- [x] **FR-M02** – Both formats mapped to FOCUS columns; a real FOCUS export can be imported too. *One cost table for every provider.*
+- [x] **FR-M03** – Gold daily cost by team, service and environment, after 8 quality checks per provider. *Bad data never reaches the dashboard.*
+- [x] **FR-M04** – Anomaly detection with a rolling baseline that compares weekdays with weekdays. *Each spike is shown next to its expected cost.*
+- [x] **FR-M05** – Cost dashboard and cost list with filters, search and charts. *Teams see their own spend; analysts see everything.*
+- [x] **FR-M06** – Policy assistant (RAG) that cites its sources and declines what the policies do not cover. *Quick policy answers that can be checked.*
+- [x] **FR-M07** – Optimisation Agent with four tools and a stored step trace; the team lead's approval is enforced by the server and audited. *No action without the owner's consent.*
+
+**Good to have**
+
+- [x] **FR-G01** – Untagged cost report. *Shows which spend has no owner.*
+- [x] **FR-G02** – Budget vs actual per team. *Shows who is over budget.*
+- [x] **FR-G03** – Month-end forecast. *Overruns are visible before the month ends.*
+
+**Stretch**
+
+- [x] **FR-S01** – Commitment discount simulation. *Helps size a savings plan.*
+- [x] **FR-S02** – Slack-style notification preview. *Shows what an alert would look like.*
+
+A Data health page also shows the pipeline runs, quality checks and detector accuracy.
+
+## 4. Datasets
+
+| Dataset | Source URL | Licence | Downloaded on | Volume |
+|---|---|---|---|---|
+| CostLens synthetic billing: AWS-like and Azure-like exports, resource usage, anomaly answer key (main data) | Generated by [`pipelines/generator`](pipelines/generator), seed 42 | Part of this repository | Generated on each run | 100,000 billing rows (50,000 per provider), 43,200 usage rows, 20 planted anomalies, 1 Sep to 29 Nov 2026 |
+| FOCUS specification, FinOps Foundation (target column names and meanings) | https://focus.finops.org/ and https://github.com/FinOps-Open-Cost-and-Usage-Spec/FOCUS_Spec | CC BY 4.0 | Licence checked 24 Dec 2026 | Specification, no rows |
+| FOCUS sample data, FinOps Foundation: `FOCUS-1.0/focus_sample_100000.csv.gz` (testing the FOCUS import; not committed) | https://github.com/FinOps-Open-Cost-and-Usage-Spec/FOCUS-Sample-Data | CC BY 4.0 | 22 Dec 2026, licence checked 24 Dec 2026 | 100,000 rows from AWS, Microsoft, Oracle and Google Cloud |
+
+Synthetic data: `python -m pipelines.run_pipeline --generate --seed 42`. A small sample (about 7,700 billing
+rows) is committed in [`data/sample/`](data/sample); the full files are generated and not committed. The
+synthetic data contains no real account IDs. Provider names only describe the export formats being imitated.
+
+## 5. Prerequisites
+
+- Docker Desktop with Docker Compose v2, and Git.
+- A machine with 8 GB of RAM. No GPU is needed. Close other heavy programs before using the AI features.
+- Ollama does **not** need to be installed: it runs as a Compose service, and the first start downloads
+  `qwen3:1.7b` and `nomic-embed-text` (about 1.7 GB, once).
+- Optional: an AWS account (see section 9). None was used for this project.
+
+## 6. Configuration
+
+Copy `.env.example` to `.env` and set your own values. **Never commit `.env`**; it is git-ignored.
+
+| Variable | Purpose |
 |---|---|
-| Presentation | React 19, Vite, JavaScript (JSX), React Router, Recharts, Tailwind CSS, motion |
-| Application | FastAPI, Pydantic, SQLAlchemy, Alembic, JWT (OAuth2 password flow), Argon2 |
-| Data | PostgreSQL 16 with pgvector |
-| Data engineering | Python, pandas, Parquet; local folders or S3 through one storage adapter; AWS Lambda handler |
-| AI | Ollama with `qwen3:1.7b` (chat, tool calling) and `nomic-embed-text` (embeddings), LangGraph |
-| DevOps | Docker, Docker Compose, GitHub Actions (lint, tests, coverage, image builds, gitleaks) |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_HOST`, `POSTGRES_PORT` | PostgreSQL connection |
+| `JWT_SECRET`, `JWT_EXPIRE_MINUTES` | Login token signing secret and lifetime |
+| `APP_ENV` | `development` or `production`; production refuses to start with the placeholder `JWT_SECRET` |
+| `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_SECONDS` | Wrong passwords allowed before login answers 429 |
+| `LOG_LEVEL` | Log detail of the backend |
+| `CORS_ORIGINS` | Browser origins allowed to call the API |
+| `SEED_DEMO_DATA`, `DEMO_USER_PASSWORD` | Create the demo teams, budgets and users, and their password |
+| `OLLAMA_BASE_URL`, `LLM_MODEL`, `EMBED_MODEL` | Local AI server, chat model and embedding model |
+| `LLM_TIMEOUT_SECONDS`, `LLM_THINK` | Time limit per model call; Qwen3's slower thinking mode (off) |
+| `S3_BUCKET`, `S3_PREFIX`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `AWS_REGION` | Only for the optional S3 profile |
+| `VITE_API_BASE_URL` | API address built into the frontend |
 
-All eight diagrams are in [docs/diagrams](docs/diagrams/README.md).
+`.env.example` holds dummy values only. There are no credentials, keys or tokens in the code or the Git
+history (checked with gitleaks; one false positive in a test is listed in `.gitleaksignore`).
 
-## 4. Repository layout
-
-```
-frontend/      React app (pages, components, tests)
-backend/       FastAPI app "app": routers, services, schemas, models, Alembic migrations, seed
-pipelines/     generator, bronze, silver, quality, gold, anomalies, evaluate, publish, storage, Lambda
-ai/            policy corpus (ai/policies), RAG, agent, rules (recommend.py), evaluation set
-infra/db/      database init SQL (enables pgvector)
-tests/         backend/, pipelines/, ai/ (pytest)
-data/sample/   small committed sample of both exports, usage and the anomaly answer key
-docs/          runbook, presentation, diagrams, ADRs, decision log, test report, AI evaluation
-```
-
-## 5. Quick start
-
-**Needs:** Docker Desktop with Compose v2, Git, and about 8 GB of RAM. The first start downloads the two
-models (about 1.7 GB), which takes most of the time.
+## 7. Run locally
 
 ```bash
 git clone https://github.com/priyagit88/ubi-ec27-36-costlens.git
@@ -109,18 +144,15 @@ cp .env.example .env            # Windows PowerShell: Copy-Item .env.example .en
 docker compose up --build -d
 ```
 
-What happens: the database starts; the backend runs the Alembic migrations and seeds demo users,
-teams and budgets; Ollama downloads the models once; the pipeline generates the seeded data, runs every
-stage and loads PostgreSQL, then exits.
-
 | Service | URL |
 |---|---|
 | Web app | http://localhost:8080 |
-| Swagger UI | http://localhost:8000/docs |
+| API docs (Swagger) | http://localhost:8000/docs |
 | Health | http://localhost:8000/health |
 
-If port 8080, 8000 or 5432 is taken on your machine, change the left-hand port in `docker-compose.yml`
-or add an override file.
+What happens: the database starts; the backend runs the migrations and seeds the demo users, teams and
+budgets; Ollama downloads the models once; the pipeline generates the data, runs every stage, loads
+PostgreSQL and exits. If port 8080, 8000 or 5432 is taken, change the left-hand port in `docker-compose.yml`.
 
 **Demo logins.** The password for every demo user is `DEMO_USER_PASSWORD` from your `.env`.
 
@@ -131,27 +163,21 @@ or add an override file.
 | Team lead | `lead.payments@costlens.example` (also `lead.checkout@`, `lead.search@`, `lead.data-platform@`, `lead.ml-platform@`, `lead.web-frontend@`) | Own team; approve or reject its recommendations |
 | Viewer | `viewer.checkout@costlens.example` | Read-only, own team |
 
-Stop with `docker compose down`. Add `-v` to delete the database and model volumes too.
-
-## 6. Running the pipeline
+**Run the pipeline again**
 
 ```bash
-docker compose run --rm pipeline                                  # generate + full run (the default)
-python -m pipelines.run_pipeline --generate --seed 42             # same, outside Docker
-python -m pipelines.run_pipeline --focus-file path/to/focus.csv.gz  # import a real FOCUS export
+docker compose run --rm pipeline                                    # generate + full run (the default)
+python -m pipelines.run_pipeline --focus-file path/to/focus.csv.gz  # import a real FOCUS export (outside Docker)
 ```
 
 Stages: generate, bronze, silver, quality, gold, anomalies, evaluate, publish. Each stage replaces its own
-partition (`provider=<p>/period=<start>_<end>`), so re-running gives the same rows and totals. If an
-error-level quality check fails, the run stops before Gold and exits with code 1. Every run is recorded
-on the Data health page.
+partition (`provider=<p>/period=<start>_<end>`), so a re-run gives the same rows and totals. If an
+error-level quality check fails, the run stops before Gold and exits with code 1. Every run is recorded on
+the Data health page.
 
-**S3 and Lambda (local emulation).** `docker compose --profile s3 up -d` adds MinIO as an S3 stand-in,
-creates the bucket, runs the same pipeline with `PIPELINE_STORAGE=s3`, and starts AWS's Lambda emulator on
-port 9100 with `pipelines/lambda_handler.py`. On real AWS, leave `S3_ENDPOINT_URL` empty and use an IAM
-role. This path was tested with moto and MinIO only; nothing was deployed to an AWS account.
+**Stop:** `docker compose down`. Adding `-v` also deletes the database and the downloaded models.
 
-## 7. Tests, lint and CI
+## 8. Tests and CI
 
 ```bash
 # Python 3.12
@@ -168,45 +194,93 @@ docker compose exec -T backend python -m ai.eval.run
 ```
 
 Database tests need a throw-away PostgreSQL database with pgvector in `TEST_DATABASE_URL`; they are
-skipped without one. Latest results: 349 Python tests with 96% coverage, 106 frontend tests with 83%
+skipped without one. Latest results: 350 Python tests with 96% coverage, 106 frontend tests with 83%
 line coverage, lint clean.
 
 `.github/workflows/ci.yml` runs on every push and pull request: Python lint and tests with the 60% gate,
 frontend lint, tests and build, Docker builds of all four images, and a gitleaks scan of the full history.
 
-## 8. Configuration and secrets
+## 9. Deployment
 
-All settings come from environment variables; `.env.example` lists every one with dummy values. `.env`
-is git-ignored. With `APP_ENV=production` the backend refuses to start with the placeholder JWT secret.
-No credentials, keys or tokens are in the code or the Git history (gitleaks; one false positive on an S3
-object key in a test is listed in `.gitleaksignore`).
+**Local (the supported deployment).** Follow section 7, then check:
 
-## 9. Datasets and acknowledgements
+- [ ] `docker compose ps -a` shows `db`, `backend`, `frontend` and `ollama` running, and `pipeline` and `ollama-pull` as `Exited (0)`
+- [ ] http://localhost:8000/health shows `"status":"ok"` and `"database":"up"`; `"ai":"up"` appears once the models are downloaded
+- [ ] You can sign in at http://localhost:8080 as `finops@costlens.example`
+- [ ] The dashboard shows a total billed cost of about $249,470
+- [ ] Data health shows 16 of 16 quality checks passed and 90% recall
+- [ ] The Assistant answers "Which tags are mandatory?" and lists its source
 
-| Dataset | Use | Source | Licence | Date |
-|---|---|---|---|---|
-| CostLens synthetic billing (AWS-like and Azure-like exports, resource usage, anomaly answer key) | Main data set | Generated by `pipelines/generator`, seed 42; sample in `data/sample/` | Part of this repository | Generated on each run |
-| FOCUS specification, FinOps Foundation | Target column names and meanings for `billing_focus` | https://focus.finops.org/ and https://github.com/FinOps-Open-Cost-and-Usage-Spec/FOCUS_Spec | CC BY 4.0 | Licence checked 24 Dec 2026 |
-| FOCUS sample data, FinOps Foundation (`FOCUS-1.0/focus_sample_100000.csv.gz`, 100,000 rows from AWS, Microsoft, Oracle and Google Cloud) | Testing the real FOCUS import; not committed | https://github.com/FinOps-Open-Cost-and-Usage-Spec/FOCUS-Sample-Data | CC BY 4.0 | Downloaded 22 Dec 2026, licence checked 24 Dec 2026 |
+Checked on a clean clone on 24 December 2026 with 7.6 GB of memory given to Docker: the images built in 84 s,
+the pipeline finished 160 s after the start and the models finished downloading after 250 s. The base images were already on
+the machine, so a new machine needs extra download time.
 
-FOCUS is a project of the FinOps Foundation; the specification and sample data are © Joint Development
-Foundation Projects, LLC, FOCUS Series, and used under CC BY 4.0. The synthetic data contains no real
-account IDs. Provider names are used only to describe the export formats being imitated.
+**S3 and Lambda, emulated locally (optional).** `docker compose --profile s3 up -d` adds MinIO as an S3
+stand-in, creates the bucket, runs the same pipeline with `PIPELINE_STORAGE=s3`, and starts AWS's Lambda
+emulator on port 9100 with `pipelines/lambda_handler.py`.
 
-## 10. Screenshots
+**Real AWS (optional, not performed).** In short:
 
-Screenshots of every screen at 1280 px and 375 px are in the runbook (section 17) and the presentation.
-Image files are kept out of the repository by choice, to keep it small.
+1. Create a zero-spend budget alert, then an S3 bucket.
+2. Push the image built from `pipelines/Dockerfile.lambda` to ECR and create a Lambda function from it, with an
+   IAM role for the bucket and an S3 trigger on `landing/`.
+3. Set `PIPELINE_STORAGE=s3` and `S3_BUCKET`, leave `S3_ENDPOINT_URL` empty, and point `PIPELINE_DATABASE_URL`
+   to a PostgreSQL with pgvector.
+4. Run the backend and frontend images on a container host behind HTTPS. Delete everything after the evaluation.
 
-## 11. Use of AI assistance
+Details are in section 14 of the runbook. The S3 path was tested only with moto and MinIO, and Lambda only with
+the emulator.
 
-I used Claude Code (Anthropic) as a coding assistant throughout the project: to discuss the design, write
+## 10. RAG evaluation results
+
+Run on 22 December 2026 with `qwen3:1.7b` and `nomic-embed-text`. The questions are in
+[`ai/eval/questions.json`](ai/eval/questions.json) and the full results, including every miss, in
+[docs/ai-evaluation.md](docs/ai-evaluation.md).
+
+| Metric | Result |
+|---|---|
+| Questions (unanswerable) | 44 (16) |
+| Retrieval hit rate @4 | 28 of 28 (100%) |
+| Answer correctness: answerable questions answered with the expected fact | 26 of 28 (93%); the other 2 were declined |
+| Answers that cite the right section | 26 of 26 (100%) |
+| Unanswerable questions declined | 15 of 16 (94%) |
+| Agent recommendations citing a policy | 10 of 10 |
+| Agent tool calls chosen by the model | 37 of 40 (92%); the agent runs any it skips |
+
+The policies and the questions were written by the same person, so this is a smoke test and not proof of
+accuracy on other people's questions.
+
+## 11. Screenshots
+
+Screenshots of every screen, at desktop and phone width, are in Appendix A of the
+[runbook](docs/CostLens-Technical-Runbook.docx).
+
+## 12. Acknowledgements and AI assistance
+
+**Data and specification.** FOCUS is a project of the FinOps Foundation. The specification and sample data are
+© Joint Development Foundation Projects, LLC, FOCUS Series, and used under CC BY 4.0.
+
+**AI assistance.** I used Claude Code (Anthropic) as a coding assistant throughout the project: to discuss the design, write
 and refactor code and tests, run test sessions, and draft documentation, including this README, the
 runbook and the slides. I chose the architecture and the trade-offs, reviewed and ran every change, and
 checked the results against the assignment. The application's own AI features use only local open-weight
 models through Ollama; no billing data was sent to any external AI service.
 
-## 12. Assumptions
+## 13. Known limitations
+
+- **One unanswerable question was answered.** Asked how fast a high severity anomaly must be *resolved*, the
+  assistant gave the time to *acknowledge* it.
+- **AI explanations can be muddled**, because the local model is small. They are labelled as AI-written. The
+  action and the saving come from fixed rules, not from the model.
+- **AI speed depends on the machine.** Without a GPU, a recommendation can take a minute or more on an 8 GB laptop.
+- **Two of the 20 planted anomalies are missed**, because one resource's spike is diluted in its team's total.
+- **"Resize" never fired for a detected anomaly** in the seeded data. It is covered by unit tests only.
+- **Budgets cover tagged spend only**, so the budget total is lower than the dashboard total.
+- **Nothing was deployed to a real AWS account.**
+
+The runbook has the full list.
+
+### Assumptions
 
 - Two providers are enough to prove the mapping; their exports imitate AWS CUR and Azure cost details
   loosely, as the assignment allows.
@@ -217,7 +291,7 @@ models through Ollama; no billing data was sent to any external AI service.
 - Savings are estimates from list prices and average CPU, and are labelled as estimates.
 - One reviewer machine with 8 GB of RAM and no GPU; AI answers take seconds, not milliseconds.
 
-## 13. Out of scope
+### Out of scope
 
 - Deployment to a real AWS account, API Gateway and real cloud billing APIs.
 - Real execution of stop or resize actions on cloud resources.
@@ -225,10 +299,3 @@ models through Ollama; no billing data was sent to any external AI service.
 - Currency conversion (all data is in USD) and amortisation of reservations.
 - Email or Slack delivery of alerts (only a preview is shown).
 - Streaming or hourly ingestion; the pipeline runs per period.
-
-## 14. Known limitations
-
-See the runbook for the full list. In short: the small local model writes some muddled explanations
-(labelled as AI-written); one of 16 unanswerable test questions was answered instead of declined; the
-"resize" rule never fired on the seeded data; two planted anomalies are missed because they are diluted
-at the series level.
