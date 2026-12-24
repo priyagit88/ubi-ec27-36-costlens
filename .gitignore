@@ -31,5 +31,5 @@ Thumbs.db
 .idea/
 .vscode/
 
-# Test screenshots (kept local)
-docs/screenshots/
+# Assignment brief and templates (confidential, kept local)
+assignment-docs/
