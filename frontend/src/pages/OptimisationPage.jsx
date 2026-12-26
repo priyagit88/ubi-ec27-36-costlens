@@ -8,6 +8,7 @@ import { actionText, STATUS_WORD } from '../components/anomalies/recommendationT
 import { FilterSelect, Pager, SearchBox } from '../components/lists/ListControls'
 import { CommitmentSimulator } from '../components/optimisation/CommitmentSimulator'
 import { EmptyState, ErrorBox, Loading } from '../components/PageStates'
+import { DateRangePicker } from '../components/ui/DateRangePicker'
 import { InfoTip } from '../components/ui/InfoTip'
 import { moneyCents, shortDate, teamName } from '../format'
 
@@ -24,6 +25,7 @@ export function OptimisationPage() {
   const [params, setParams] = useSearchParams()
   const selectedId = params.get('id')
   const [q, setQ] = useState('')
+  const [dates, setDates] = useState({ start: '', end: '' })
   const [pickOffset, setPickOffset] = useState(0)
   const [recOffset, setRecOffset] = useState(0)
   const [anomalies, setAnomalies] = useState(null)
@@ -31,7 +33,7 @@ export function OptimisationPage() {
   const [recStatus, setRecStatus] = useState(undefined)
   const [recs, setRecs] = useState(null)
   const [recError, setRecError] = useState(null)
-  const [providers, setProviders] = useState([])
+  const [options, setOptions] = useState(null)
   const [reload, setReload] = useState(0)
   const [picked, setPicked] = useState(null)
 
@@ -40,13 +42,20 @@ export function OptimisationPage() {
 
   useEffect(() => {
     fetchFilterOptions()
-      .then((o) => setProviders(o.providers))
-      .catch(() => setProviders([]))
+      .then(setOptions)
+      .catch(() => setOptions(null))
   }, [])
 
   useEffect(() => {
     let current = true
-    fetchAnomalies({ status: 'open', q: q || undefined, limit: String(PICK_PAGE), offset: String(pickOffset) })
+    fetchAnomalies({
+      status: 'open',
+      q: q || undefined,
+      start: dates.start || undefined,
+      end: dates.end || undefined,
+      limit: String(PICK_PAGE),
+      offset: String(pickOffset),
+    })
       .then((page) => {
         if (current) {
           setAnomalies(page)
@@ -61,7 +70,7 @@ export function OptimisationPage() {
     return () => {
       current = false
     }
-  }, [q, pickOffset, reload, logout])
+  }, [q, dates, pickOffset, reload, logout])
 
   useEffect(() => {
     let current = true
@@ -122,6 +131,16 @@ export function OptimisationPage() {
                 setQ(v)
                 setPickOffset(0)
               }} />
+            <DateRangePicker
+              start={dates.start}
+              end={dates.end}
+              min={options?.first_day ?? undefined}
+              max={options?.last_day ?? undefined}
+              onChange={(start, end) => {
+                setDates({ start, end })
+                setPickOffset(0)
+              }}
+            />
             {anomalyError && (
               <ErrorBox
                 title="Couldn't load anomalies"
@@ -133,7 +152,11 @@ export function OptimisationPage() {
             {anomalies && anomalies.items.length === 0 && (
               <EmptyState
                 message="No open anomalies."
-                hint={q ? 'Try another search.' : 'Every cost spike has been reviewed.'}
+                hint={
+                  q || dates.start || dates.end
+                    ? 'Try another search or other dates.'
+                    : 'Every cost spike has been reviewed.'
+                }
               />
             )}
             {anomalies && anomalies.items.length > 0 && (
@@ -261,7 +284,7 @@ export function OptimisationPage() {
           {recs && <Pager total={recs.total} limit={REC_PAGE} offset={recOffset} onOffset={setRecOffset} />}
         </section>
 
-        <CommitmentSimulator providers={providers} />
+        <CommitmentSimulator providers={options?.providers ?? []} />
       </main>
     </div>
   )

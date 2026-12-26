@@ -85,7 +85,12 @@ export function RecommendationSection({ anomalyId, canDraft, traceOpen = false }
               <p>{latest.explanation}</p>
             </div>
           )}
-          <AgentTrace evidence={latest.evidence} open={traceOpen} />
+          <AgentTrace
+            evidence={latest.evidence}
+            action={latest.action}
+            resourceId={latest.resource_id}
+            open={traceOpen}
+          />
           {(latest.decided_by || latest.decision_note) && (
             <p className="muted">
               {latest.decided_by && `Decided by ${latest.decided_by}`}

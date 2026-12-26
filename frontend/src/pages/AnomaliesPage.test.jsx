@@ -70,6 +70,23 @@ describe('AnomaliesPage', () => {
     expect(queryFilterButton('Team')).not.toBeInTheDocument()
   })
 
+  it('resizes the panel with the keyboard, within its limits, and resets on a double click', async () => {
+    anomaliesApi()
+    renderAs(<AnomaliesPage />, { route: '/anomalies?id=anom-1' })
+    const handle = await screen.findByRole('separator', { name: 'Resize the details panel' })
+    expect(handle).toHaveAttribute('aria-valuenow', '33')
+
+    handle.focus()
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}')
+    expect(handle).toHaveAttribute('aria-valuenow', '43')
+    expect(handle.closest('.split').style.getPropertyValue('--panel-width')).toBe('43%')
+    await userEvent.keyboard('{End}{ArrowLeft}')
+    expect(handle).toHaveAttribute('aria-valuenow', '70')
+
+    await userEvent.dblClick(handle)
+    expect(handle).toHaveAttribute('aria-valuenow', '33')
+  })
+
   it('closes the panel', async () => {
     anomaliesApi()
     renderAs(<AnomaliesPage />, { route: '/anomalies?id=anom-1' })

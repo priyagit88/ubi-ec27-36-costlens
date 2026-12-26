@@ -181,8 +181,14 @@ input[type="range"] { width: 100%; accent-color: var(--color-accent-2); }
 
 /* --- anomalies --- */
 .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
-.split--open { grid-template-columns: minmax(0, 1fr) 25rem; }
-.drawer { position: sticky; top: calc(var(--header) + var(--space-sm)); max-height: calc(100dvh - var(--header) - var(--space-lg)); overflow: auto; border-radius: var(--radius-card); }
+.split--open { grid-template-columns: minmax(0, 1fr) max(25rem, var(--panel-width, 33%)); }
+.split--open .table-wrap { overflow-x: auto; }
+.split--open .table th { position: static; } /* a sideways-scrolling table can't have a sticky header: it would cover the first row */
+.drawer-area { position: sticky; top: calc(var(--header) + var(--space-sm)); min-width: 0; }
+.resize-handle { position: absolute; top: 0; bottom: 0; left: calc(-1 * var(--space-lg)); width: var(--space-lg); display: grid; place-items: center; cursor: col-resize; touch-action: none; }
+.resize-handle::before { content: ""; width: 5px; height: 64px; border-radius: 3px; background: var(--color-rule-2); transition: background-color var(--dur-short) var(--ease-out); }
+.resize-handle:hover::before, .resize-handle:focus-visible::before, .resize-handle:active::before { background: var(--color-accent); }
+.drawer { max-height: calc(100dvh - var(--header) - var(--space-lg)); overflow: auto; border-radius: var(--radius-card); }
 .detail { display: flex; flex-direction: column; gap: var(--space-md); padding: var(--space-lg); }
 .detail__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-sm); }
 .detail h2 { max-width: none; font-size: var(--text-lg); font-weight: 650; }
@@ -196,7 +202,9 @@ input[type="range"] { width: 100%; accent-color: var(--color-accent-2); }
 .detail form .btn { align-self: flex-start; }
 @media (max-width: 68rem) {
   .split--open { grid-template-columns: minmax(0, 1fr); }
-  .split--open .drawer { order: -1; position: static; max-height: none; }
+  .split--open .drawer-area { order: -1; position: static; }
+  .split--open .drawer { max-height: none; }
+  .resize-handle { display: none; }
 }
 
 /* --- budgets --- */
@@ -339,9 +347,17 @@ input[type="range"] { width: 100%; accent-color: var(--color-accent-2); }
 .trace__bad { color: var(--color-error); }
 .trace__step--refused::after, .trace__step--error::after { border-color: var(--color-error); }
 .trace__step--refused .trace__kind, .trace__step--error .trace__kind { color: var(--color-error); }
+.trace__result { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
+.trace__result p, .trace__rules p { margin: 0; }
+.trace__name { word-break: break-word; }
+.trace__policy { padding: var(--space-xs) var(--space-sm); border-left: 3px solid var(--color-accent-soft); }
+.trace__rules { display: flex; flex-direction: column; gap: var(--space-xs); margin: var(--space-sm) 0; font-size: var(--text-sm); }
+.trace .table th { position: static; }
 .trace__output summary { cursor: pointer; color: var(--color-accent-2); font-size: var(--text-xs); font-weight: 500; }
 .trace__output pre { max-height: 14rem; overflow: auto; margin: 6px 0 0; padding: var(--space-sm); background: var(--color-paper); border-radius: 8px; white-space: pre-wrap; word-break: break-word; font-size: var(--text-xs); }
-@media (max-width: 40rem) { .trace__step { grid-template-columns: minmax(0, 1fr) auto; } .trace__kind { grid-column: 1 / -1; } }
+/* By the trace's own width, not the screen's: it also sits in the narrow anomaly panel. */
+.trace { container-type: inline-size; }
+@container (max-width: 34rem) { .trace__step { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; } .trace__kind { grid-column: 1 / -1; } }
 
 /* --- Slack-style notification preview (FR-S02) --- */
 .slack-wrap > summary { cursor: pointer; }
@@ -361,6 +377,7 @@ input[type="range"] { width: 100%; accent-color: var(--color-accent-2); }
 /* --- optimisation workspace + approvals --- */
 .workspace { display: grid; grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
 @media (max-width: 60rem) { .workspace { grid-template-columns: minmax(0, 1fr); } }
+.workspace .popover-anchor { margin-top: var(--space-xs); }
 .picklist { display: flex; flex-direction: column; gap: 2px; margin: var(--space-sm) 0 0; padding: 0; list-style: none; max-height: 36rem; overflow: auto; }
 .picklist button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-xs); width: 100%; padding: 10px 12px; border: var(--rule-hair) solid transparent; background: none; text-align: left; cursor: pointer; border-radius: 10px; color: inherit; transition: background-color var(--dur-short) var(--ease-out), border-color var(--dur-short) var(--ease-out); }
 .picklist button:hover { background: var(--color-paper); }

@@ -48,7 +48,19 @@ describe('OptimisationPage', () => {
     await userEvent.click((await screen.findAllByRole('button', { name: /SQL Database/ }))[0])
     expect(screen.getByTestId('url')).toHaveTextContent('/?id=anom-1')
     expect((await screen.findAllByText('Stop the idle resource')).length).toBeGreaterThan(0)
-    expect(screen.getByText('get_anomaly(id: anom-1)')).toBeVisible() // the trace is open here
+    expect(screen.getByText('What happened, and which resource caused it?')).toBeVisible() // the trace is open here
+  })
+
+  it('narrows the open anomalies to the chosen dates, from the first page', async () => {
+    const mock = api()
+    renderAs(<OptimisationPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'All dates' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'October' }))
+    expect(await screen.findByRole('button', { name: 'Oct 1 – Oct 31' })).toBeInTheDocument()
+    const last = mock.mock.calls.map(([u]) => String(u)).filter((u) => u.includes('/anomalies?')).pop()
+    expect(last).toContain('status=open')
+    expect(last).toContain('start=2026-10-01&end=2026-10-31')
+    expect(last).toContain('offset=0')
   })
 
   it('lists recommendations and runs the commitment simulation (an estimate)', async () => {

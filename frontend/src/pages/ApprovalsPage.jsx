@@ -66,7 +66,7 @@ function PendingItem({ rec, onDecided }) {
           <p>{rec.explanation}</p>
         </div>
       )}
-      <AgentTrace evidence={rec.evidence} />
+      <AgentTrace evidence={rec.evidence} action={rec.action} resourceId={rec.resource_id} />
       <label className="field">
         Reason
         <input

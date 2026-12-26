@@ -8,9 +8,12 @@ import { FilterSelect, Pager, SearchBox } from '../components/lists/ListControls
 import { DateRangePicker } from '../components/ui/DateRangePicker'
 import { ClearFiltersButton, EmptyState, ErrorBox, Loading } from '../components/PageStates'
 import { InfoTip } from '../components/ui/InfoTip'
+import { ResizeHandle } from '../components/ui/ResizeHandle'
 import { moneyCents, providerName, shortDate, teamName } from '../format'
 
 const FILTER_KEYS = ['start', 'end', 'provider', 'team', 'severity', 'status', 'q', 'offset']
+
+const PANEL = { initial: 33, min: 30, max: 70 } // width of the details panel, % of the page
 
 const capitalise = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -24,6 +27,7 @@ export function AnomaliesPage() {
   const [error, setError] = useState(null)
   // Bumped after a status change or by "Retry", to load the same list again.
   const [version, setVersion] = useState(0)
+  const [panelWidth, setPanelWidth] = useState(PANEL.initial) // kept while moving from one anomaly to the next
 
   const filters = useMemo(() => {
     const f = {}
@@ -158,7 +162,7 @@ export function AnomaliesPage() {
           <ErrorBox title="Couldn't load anomalies" message={error.message} onRetry={() => setVersion((v) => v + 1)} />
         )}
 
-        <div className={`split ${selectedId ? 'split--open' : ''}`}>
+        <div className={`split ${selectedId ? 'split--open' : ''}`} style={{ '--panel-width': `${panelWidth}%` }}>
           {!list && loading && <Loading label="Loading anomalies…" />}
           {list && (
             <section className={`panel ${loading ? 'stale' : ''}`} aria-busy={loading}>
@@ -238,13 +242,16 @@ export function AnomaliesPage() {
           )}
 
           {selectedId && (
-            <div className="drawer">
-              <AnomalyDetailPanel
-                anomalyId={selectedId}
-                canEdit={canEdit}
-                onClose={() => setParam('id', null)}
-                onSaved={() => setVersion((v) => v + 1)}
-              />
+            <div className="drawer-area">
+              <ResizeHandle label="Resize the details panel" value={panelWidth} {...PANEL} onChange={setPanelWidth} />
+              <div className="drawer">
+                <AnomalyDetailPanel
+                  anomalyId={selectedId}
+                  canEdit={canEdit}
+                  onClose={() => setParam('id', null)}
+                  onSaved={() => setVersion((v) => v + 1)}
+                />
+              </div>
             </div>
           )}
         </div>
