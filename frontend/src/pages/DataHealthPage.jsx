@@ -189,7 +189,6 @@ export function DataHealthPage() {
                         <span>{seconds(r.duration_seconds)}</span>
                         <span className="run__what">
                           <span>{r.providers.map(providerName).join(' + ')}</span>
-                          <span>{r.generate ? 'new data generated' : 'existing data'}</span>
                           <span className="mono">{r.run_id}</span>
                         </span>
                         <span aria-hidden="true" className="muted">
