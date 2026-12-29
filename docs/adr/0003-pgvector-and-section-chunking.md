@@ -31,13 +31,17 @@ policy title and section name as metadata. Chunks are embedded with the `search_
 questions with `search_query:`, as `nomic-embed-text` expects. Retrieval takes the top 4 by cosine
 similarity, optionally filtered to one policy. If the best match is below 0.55 the model is not asked at
 all, and the reply is "Not found in the available sources." The model must answer in a JSON schema
-(`covered`, `answer`, `sources`); an answer without a valid source number is treated as declined. The
+(`asks`, `quote`, `covered`, `answer`, `sources`): it first names what the question asks and copies the
+sentence that answers it. An answer is declined if it has no valid source number, or if the quote is not
+found in a retrieved section. For questions that are not yes/no, a second call with thinking switched on
+checks that the quoted sentence answers what was asked, not a neighbouring fact on the same topic. The
 index rebuilds itself when the corpus hash changes.
 
 ## Consequences
 
 - Measured (docs/ai-evaluation.md): right section retrieved for 28 of 28 covered questions across all
-  sets; 15 of 16 unanswerable questions declined.
+  sets; 16 of 16 unanswerable questions declined and 26 of 28 covered questions answered (29 December
+  2026). Before the quote check (22 December) it was 15 of 16 declined and the same 26 of 28 answered.
 - Section chunks rely on the policies staying well structured. A long section without sub-headings
   would need a size limit with overlap.
 - The 0.55 threshold was tuned on questions written by the same author, so it may be too strict or
