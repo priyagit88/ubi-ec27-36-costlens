@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { RequireAuth } from './auth/RequireAuth'
 import { AppHeader } from './components/AppHeader'
+import { AssistantProvider } from './components/assistant/AssistantProvider'
 import { AccountPage } from './pages/AccountPage'
 import { AnomaliesPage } from './pages/AnomaliesPage'
 import { ApprovalsPage } from './pages/ApprovalsPage'
@@ -23,7 +24,9 @@ function AppShell() {
   return (
     <RequireAuth>
       <AppHeader />
-      <Outlet />
+      <AssistantProvider>
+        <Outlet />
+      </AssistantProvider>
     </RequireAuth>
   )
 }

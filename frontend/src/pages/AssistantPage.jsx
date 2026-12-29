@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ApiError, askAssistant, getPolicyTopics } from '../api'
+import { getPolicyTopics } from '../api'
+import { useAssistant } from '../components/assistant/AssistantContext'
 import { FilterSelect } from '../components/lists/ListControls'
 import { GlowingEffect } from '../components/ui/GlowingEffect'
 import { DotsLoader } from '../components/ui/Loaders'
@@ -17,11 +18,8 @@ const EXAMPLES = [
 // Questions about the FinOps policies: the answer comes with the policy sections it was taken from,
 // or the assistant says the answer was not found in them. "Policy" limits the search to one document.
 export function AssistantPage() {
-  const [result, setResult] = useState(null)
-  const [error, setError] = useState(null)
-  const [asking, setAsking] = useState(false)
+  const { question, answer, error, asking, topic, setTopic, ask, stop } = useAssistant()
   const [topics, setTopics] = useState([])
-  const [topic, setTopic] = useState('')
 
   // The topic list is a convenience: if it can't be loaded the page still works with "All policies".
   useEffect(() => {
@@ -30,25 +28,25 @@ export function AssistantPage() {
       .catch(() => setTopics([]))
   }, [])
 
-  async function ask(text) {
-    setAsking(true)
-    setError(null)
-    setResult(null)
-    try {
-      setResult({ question: text, answer: await askAssistant(text, topic || undefined) })
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Can't reach the API, or it took too long")
-    } finally {
-      setAsking(false)
-    }
-  }
-
   return (
     <div className="app">
       <main className="container page">
         <div className="ask">
           <h1>Ask the FinOps policies</h1>
           <VanishInput label="Question" placeholders={EXAMPLES} disabled={asking} onSubmit={(text) => void ask(text)} />
+          {/* Right under the box, so it's the first thing seen when coming back from another page. */}
+          {asking && (
+            <section className="ask__running" aria-label="Your question">
+              <p className="muted small">Your question</p>
+              <p className="strong">{question}</p>
+              <div className="ask__progress">
+                <DotsLoader label="Reading the policies…" />
+                <button type="button" className="btn" onClick={stop}>
+                  Stop
+                </button>
+              </div>
+            </section>
+          )}
           <div className="ask__bar">
             <FilterSelect
               label="Policy"
@@ -70,33 +68,28 @@ export function AssistantPage() {
           </ul>
         </div>
 
-        {asking && (
-          <div className="ask__answer">
-            <DotsLoader label="Reading the policies…" />
-          </div>
-        )}
         {error && (
           <p role="alert" className="alert alert--start ask__answer">
             {error}
           </p>
         )}
 
-        {result && (
+        {answer && (
           <section className="panel ask__answer" aria-label="Answer">
             <GlowingEffect />
             <div className="panel__head">
-              <h2>{result.question}</h2>
+              <h2>{question}</h2>
             </div>
-            {result.answer.answered ? (
-              <TextGenerate key={result.answer.answer} text={result.answer.answer} />
+            {answer.answered ? (
+              <TextGenerate key={answer.answer} text={answer.answer} />
             ) : (
-              <p className="muted">{result.answer.answer}</p>
+              <p className="muted">{answer.answer}</p>
             )}
-            {result.answer.citations.length > 0 && (
+            {answer.citations.length > 0 && (
               <>
                 <h3 className="ask__sources">Sources</h3>
                 <ol className="ask__list">
-                  {result.answer.citations.map((c) => (
+                  {answer.citations.map((c) => (
                     <li key={`${c.doc_id}-${c.section}`}>
                       <p>
                         {c.title}: {c.section}

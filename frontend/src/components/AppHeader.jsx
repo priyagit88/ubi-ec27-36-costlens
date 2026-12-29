@@ -64,13 +64,14 @@ export function AppHeader() {
     </button>
   )
   const who = (
-    <>
+    <Link to="/account" className="user__link" title="Your account" aria-label={`Your account, ${user.full_name}`}
+      onClick={() => setMenuOpen(false)}>
       <span className="avatar" aria-hidden="true">{initials(user.full_name)}</span>
       <span className="user__name">
         <span>{user.full_name}</span>
         <span>{ROLE_LABELS[user.role]}</span>
       </span>
-    </>
+    </Link>
   )
 
   return (
