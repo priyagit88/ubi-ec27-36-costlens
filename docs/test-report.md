@@ -238,6 +238,10 @@ Four failures were my test errors, each re-checked correctly:
 
 ## 9. Documentation gaps
 
+**All closed since this first round (21 December).** The decision log, the README sections, the licence and
+access date for FOCUS, the diagrams, the runbook and the slides are now in the repository. The list below is
+kept as a record of what was missing then.
+
 - **`decisions.md` does not exist.** The code points to it 86 times, for example "decisions.md D-052".
 - **README sections 10 and 11 are empty.** Section 10 is the AI-use statement the challenge asks you to
   write. The licence and access date for the FOCUS specification are still placeholders.

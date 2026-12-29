@@ -10,15 +10,16 @@ flowchart TB
     subgraph S3P["profile s3 (optional)"]
       MINIO["minio :9000 / :9001<br/>S3 stand-in"]
       INIT["s3-init<br/>creates bucket"]
-      PS3["pipeline-s3"]
       LAM["lambda :9100<br/>AWS Lambda emulator"]
+      PS3["pipeline-s3"]
     end
   end
+  INIT --> MINIO
+  LAM --> MINIO
+  PS3 --> MINIO
+  PS3 --> DB
+  PIPE --> DB
   FE --> BE
   BE --> DB
   BE --> OL
   PULL --> OL
-  PIPE --> DB
-  PS3 --> MINIO
-  LAM --> MINIO
-  PS3 --> DB

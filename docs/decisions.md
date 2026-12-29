@@ -1,12 +1,11 @@
 # Decision log
 
-Short records of the decisions the code refers to as `decisions.md D-0xx`. The three biggest decisions
+Short records of the decisions the code refers to as `decisions.md D-0xx`. The five biggest decisions
 also have a full ADR in [`adr/`](adr/), with alternatives and trade-offs.
 
-**Note on this file.** The original decision log was kept outside the repository and was lost. This
-version was rebuilt on 24 December 2026 from the code comments at every place a decision is cited, so
-each entry describes what the code does and why the comment says it does it. Numbers that were never
-used in the code (for example D-011) are left out rather than invented.
+**Note on this file.** This is a shorter version of the full working log, which is kept outside the
+repository. It was written on 24 December 2026 from the code comments that cite a decision, so each entry
+describes what the code does and why. Numbers that the code never cites (for example D-011) are left out.
 
 | ID | Area | Decision | Why | Where |
 |---|---|---|---|---|

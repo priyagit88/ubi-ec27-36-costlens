@@ -285,12 +285,14 @@ flowchart TB
   Q["Question + optional<br/>policy filter"] --> QE["Embed the question"]
   QE --> RET["Top 4 sections<br/>by cosine similarity"]
   VS --> RET
-  RET --> G1{"Best match<br/>≥ 0.55?"}
+  RET --> G1{{"Gate 1<br/>Best match ≥ 0.55?"}}
+  G1 -->|"yes"| LLM["qwen3:1.7b fills JSON: asks,<br/>quote, covered, answer, sources"]
+  LLM --> G2{{"Gate 2<br/>Covered, valid source,<br/>quote found in the policy?"}}
+  G2 -->|"yes"| G3{{"Gate 3, second look<br/>Does the quote answer<br/>the question?"}}
+  G3 -->|"yes, or a yes/no question<br/>(gate 3 is skipped)"| ANS["Answer with citations"]
   G1 -->|"no"| DEC["Not found in the<br/>available sources."]
-  G1 -->|"yes"| LLM["qwen3:1.7b<br/>JSON: covered, answer, sources"]
-  LLM --> G2{"Covered, with a<br/>valid source?"}
   G2 -->|"no"| DEC
-  G2 -->|"yes"| ANS["Answer with citations"]
+  G3 -->|"no"| DEC
 ```
 
 ## 6. Optimisation Agent workflow
@@ -356,18 +358,19 @@ flowchart TB
     subgraph S3P["profile s3 (optional)"]
       MINIO["minio :9000 / :9001<br/>S3 stand-in"]
       INIT["s3-init<br/>creates bucket"]
-      PS3["pipeline-s3"]
       LAM["lambda :9100<br/>AWS Lambda emulator"]
+      PS3["pipeline-s3"]
     end
   end
+  INIT --> MINIO
+  LAM --> MINIO
+  PS3 --> MINIO
+  PS3 --> DB
+  PIPE --> DB
   FE --> BE
   BE --> DB
   BE --> OL
   PULL --> OL
-  PIPE --> DB
-  PS3 --> MINIO
-  LAM --> MINIO
-  PS3 --> DB
 ```
 
 ## 9. Main user journey (sequence)

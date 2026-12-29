@@ -1,9 +1,11 @@
 """Answer a policy question from retrieved sections only, with citations, or decline.
 
-Two gates keep unsupported questions out:
+Three gates keep unsupported questions out:
 1. retrieval: if no section is similar enough to the question, the model isn't asked at all;
-2. the model: it must say whether the sections answer the question and which ones it used. The reply is
-   forced into a JSON schema, and an answer without a valid source number is treated as declined.
+2. the model: it must say whether the sections answer the question, quote the sentence that does and name
+   its source. The reply is forced into a JSON schema, and an answer without a valid source number, or
+   with a quote that isn't in a section, is treated as declined;
+3. a second look: unless it is a yes/no question, the model checks that the quote answers what was asked.
 """
 
 import json

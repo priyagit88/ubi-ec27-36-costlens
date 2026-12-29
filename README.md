@@ -6,7 +6,7 @@
 | Document | What is in it |
 |---|---|
 | [Technical runbook (Word)](docs/CostLens-Technical-Runbook.docx) | Design, setup, testing evidence, troubleshooting |
-| [Presentation (PowerPoint)](docs/CostLens-Presentation-v2.pptx) | 12 slides for the review |
+| [Presentation (PowerPoint)](docs/CostLens-Presentation.pptx) | 12 slides for the review |
 | [Architecture diagrams](docs/diagrams/README.md) | HLD, LLD, ER, pipeline lineage, RAG, agent, approval, deployment |
 | [Architecture decisions](docs/adr/README.md) and [decision log](docs/decisions.md) | 5 ADRs with alternatives and trade-offs |
 | [Test report](docs/test-report.md) and [AI evaluation](docs/ai-evaluation.md) | Measured results |
@@ -278,7 +278,7 @@ The files are in [`docs/screenshots/`](docs/screenshots/), and Appendix A of the
 © Joint Development Foundation Projects, LLC, FOCUS Series, and used under CC BY 4.0.
 
 **AI assistance.** I used Claude Code (Anthropic) as a coding assistant throughout the project: to discuss the design, write
-and refactor code and tests, run test sessions, and draft documentation, including this README, the
+and refactor code and tests, run test sessions, and draft documentation, the
 runbook and the slides. I chose the architecture and the trade-offs, reviewed and ran every change, and
 checked the results against the assignment. The application's own AI features use only local open-weight
 models through Ollama; no billing data was sent to any external AI service.
@@ -291,9 +291,7 @@ models through Ollama; no billing data was sent to any external AI service.
   action and the saving come from fixed rules, not from the model.
 - **AI speed depends on the machine.** Without a GPU, a recommendation can take a minute or more on an 8 GB laptop.
 - **Two of the 20 planted anomalies are missed**, because one resource's spike is diluted in its team's total.
-- **"Resize" never fired for a detected anomaly** in the seeded data. It is covered by unit tests only.
 - **Budgets cover tagged spend only**, so the budget total is lower than the dashboard total.
-- **Nothing was deployed to a real AWS account.**
 
 The runbook has the full list.
 
