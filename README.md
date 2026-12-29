@@ -252,8 +252,25 @@ accuracy on other people's questions.
 
 ## 11. Screenshots
 
-Screenshots of every screen, at desktop and phone width, are in Appendix A of the
-[runbook](docs/CostLens-Technical-Runbook.docx).
+Taken on 29 December 2026 from the running application with the seeded data. All figures are synthetic.
+The files are in [`docs/screenshots/`](docs/screenshots/), and Appendix A of the
+[runbook](docs/CostLens-Technical-Runbook.docx) describes each screen.
+
+| Dashboard (FinOps analyst) | Costs |
+|---|---|
+| ![Dashboard: totals, daily cost by provider, cost by team](docs/screenshots/dashboard.png) | ![Costs: every Gold row, searchable and filterable](docs/screenshots/costs.png) |
+| **Anomalies** | **Optimisation agent** |
+| ![Anomaly detail with the expected cost line](docs/screenshots/anomaly-detail.png) | ![Recommendation, AI explanation and the agent step trace](docs/screenshots/optimisation.png) |
+| **Approvals (Data Platform team lead)** | **Policy assistant** |
+| ![Approve or reject a pending recommendation](docs/screenshots/approvals.png) | ![Cited answer from the change approval policy](docs/screenshots/assistant.png) |
+| **Budgets** | **Data health** |
+| ![Month-end forecast, budget vs actual, untagged cost](docs/screenshots/budgets.png) | ![Pipeline runs, quality checks and detection score](docs/screenshots/data-health.png) |
+| **Sign in** | **API docs (Swagger)** |
+| ![Sign-in page](docs/screenshots/login.png) | ![Swagger UI listing every endpoint](docs/screenshots/swagger.png) |
+
+| Phone: dashboard | Phone: anomalies |
+|---|---|
+| <img src="docs/screenshots/mobile-dashboard.png" alt="Dashboard at phone width" width="260"> | <img src="docs/screenshots/mobile-anomalies.png" alt="Anomalies at phone width" width="260"> |
 
 ## 12. Acknowledgements and AI assistance
 
