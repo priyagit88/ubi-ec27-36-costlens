@@ -60,7 +60,7 @@ class Answer:
     answered: bool
     answer: str
     citations: list[Hit]
-    declined_by: str | None = None      # "retrieval" | "model"
+    declined_by: str | None = None      # "retrieval" | "model" | "check"
 
 
 def query_text(question: str) -> str:

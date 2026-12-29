@@ -6,7 +6,7 @@
 | Document | What is in it |
 |---|---|
 | [Technical runbook (Word)](docs/CostLens-Technical-Runbook.docx) | Design, setup, testing evidence, troubleshooting |
-| [Presentation (PowerPoint)](docs/CostLens-Presentation.pptx) | 12 slides for the review |
+| [Presentation (PowerPoint)](docs/CostLens-Presentation-v2.pptx) | 12 slides for the review |
 | [Architecture diagrams](docs/diagrams/README.md) | HLD, LLD, ER, pipeline lineage, RAG, agent, approval, deployment |
 | [Architecture decisions](docs/adr/README.md) and [decision log](docs/decisions.md) | 5 ADRs with alternatives and trade-offs |
 | [Test report](docs/test-report.md) and [AI evaluation](docs/ai-evaluation.md) | Measured results |
@@ -194,8 +194,8 @@ docker compose exec -T backend python -m ai.eval.run
 ```
 
 Database tests need a throw-away PostgreSQL database with pgvector in `TEST_DATABASE_URL`; they are
-skipped without one. Latest results: 350 Python tests with 96% coverage, 106 frontend tests with 83%
-line coverage, lint clean.
+skipped without one. Latest results (29 December 2026): 365 Python tests with 96% coverage and ruff clean; 112 frontend
+tests with 84% line coverage, no lint errors and a successful build.
 
 `.github/workflows/ci.yml` runs on every push and pull request: Python lint and tests with the 60% gate,
 frontend lint, tests and build, Docker builds of all four images, and a gitleaks scan of the full history.
@@ -233,7 +233,7 @@ the emulator.
 
 ## 10. RAG evaluation results
 
-Run on 22 December 2026 with `qwen3:1.7b` and `nomic-embed-text`. The questions are in
+Run on 29 December 2026 with `qwen3:1.7b` and `nomic-embed-text`. The questions are in
 [`ai/eval/questions.json`](ai/eval/questions.json) and the full results, including every miss, in
 [docs/ai-evaluation.md](docs/ai-evaluation.md).
 
@@ -242,8 +242,8 @@ Run on 22 December 2026 with `qwen3:1.7b` and `nomic-embed-text`. The questions 
 | Questions (unanswerable) | 44 (16) |
 | Retrieval hit rate @4 | 28 of 28 (100%) |
 | Answer correctness: answerable questions answered with the expected fact | 26 of 28 (93%); the other 2 were declined |
-| Answers that cite the right section | 26 of 26 (100%) |
-| Unanswerable questions declined | 15 of 16 (94%) |
+| Answers that cite the right section | 25 of 26 (96%) |
+| Unanswerable questions declined | 16 of 16 (100%) |
 | Agent recommendations citing a policy | 10 of 10 |
 | Agent tool calls chosen by the model | 37 of 40 (92%); the agent runs any it skips |
 
@@ -268,8 +268,8 @@ models through Ollama; no billing data was sent to any external AI service.
 
 ## 13. Known limitations
 
-- **One unanswerable question was answered.** Asked how fast a high severity anomaly must be *resolved*, the
-  assistant gave the time to *acknowledge* it.
+- **The assistant is cautious.** Every unanswerable question is declined, but 2 of 28 covered questions are
+  declined too, both reworded yes/no questions. One answer cites a neighbouring section instead of the right one.
 - **AI explanations can be muddled**, because the local model is small. They are labelled as AI-written. The
   action and the saving come from fixed rules, not from the model.
 - **AI speed depends on the machine.** Without a GPU, a recommendation can take a minute or more on an 8 GB laptop.

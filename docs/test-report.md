@@ -2,6 +2,28 @@
 
 Tested on 21 December 2026 against commit `afe7318` (branch `optimisation-agent`).
 
+## Update, 29 December 2026
+
+Re-tested after the AC-12 fix (commit `f05f863`, merged into `main` as `cc9d30b`). Where this section differs
+from the ones below, this section wins.
+
+| Check | Result |
+|---|---|
+| Python, in a `python:3.12-slim` container like CI | ruff clean; 365 tests passed, none skipped; 95.9% line coverage |
+| Frontend | oxlint 0 errors and 3 warnings (`ToolResult.jsx` exports helpers next to a component); 112 tests in 23 files passed; 84% lines, 79% branches; build succeeds |
+| CI on GitHub | Green on `main` `cc9d30b` |
+| gitleaks, full history | 47 commits scanned, no leaks |
+| AI evaluation, 44 questions and 10 agent runs | 16 of 16 unanswerable questions declined (was 15 of 16); 26 of 28 covered questions answered with the expected fact (unchanged); 10 of 10 agent drafts cite a policy; median 28 s per draft |
+
+- **Fixed.** "How quickly must a high severity anomaly be resolved?" is now declined. Before, the assistant
+  gave the time to acknowledge it.
+- **Still declined by mistake.** "Are untagged production resources stopped automatically?" and "Can we
+  shrink a live server on a Tuesday afternoon?"
+- **One loose citation.** "Should an idle resource be deleted right away?" is answered correctly but cites
+  the section on stopping idle resources instead of the one on deleting them.
+
+Full results are in [ai-evaluation.md](ai-evaluation.md).
+
 ## Update, 22 December 2026
 
 Re-tested after the second round of work. The sections below are the first round; where they differ,

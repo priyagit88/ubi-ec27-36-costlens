@@ -1,6 +1,6 @@
 # AI evaluation
 
-Run on 2026-12-22 with chat model `qwen3:1.7b` and embedding model `nomic-embed-text`. Reproduce with `docker compose exec -T backend python -m ai.eval.run`.
+Run on 2026-12-29 with chat model `qwen3:1.7b` and embedding model `nomic-embed-text`. Reproduce with `docker compose exec -T backend python -m ai.eval.run`.
 
 The policies and the questions were written by the same author on the same day. Treat the basic set as a smoke test, not as proof of accuracy. The fact check is a simple phrase match.
 
@@ -11,7 +11,7 @@ The policies and the questions were written by the same author on the same day. 
 | Right section retrieved | 3/3 (100%) |
 | Covered questions answered | 3/3 (100%) |
 | Answers citing the right section | 3/3 (100%) |
-| Citations that point at the right section | 3/5 (60%) |
+| Citations that point at the right section | 3/3 (100%) |
 | Answers containing the expected fact | 3/3 (100%) |
 | Uncovered questions declined | 0/0 |
 
@@ -23,14 +23,15 @@ No misses.
 |---|---|
 | Right section retrieved | 21/21 (100%) |
 | Covered questions answered | 20/21 (95%) |
-| Answers citing the right section | 20/20 (100%) |
-| Citations that point at the right section | 20/22 (91%) |
+| Answers citing the right section | 19/20 (95%) |
+| Citations that point at the right section | 19/20 (95%) |
 | Answers containing the expected fact | 20/20 (100%) |
 | Uncovered questions declined | 10/10 (100%) |
 
 | Missed question | Expected | What happened |
 |---|---|---|
 | Are untagged production resources stopped automatically? | tagging/Untagged resources | declined |
+| Should an idle resource be deleted right away? | idle-resources/Deleting stopped resources | cited idle-resources/Stopping idle resources: No, an idle resource should not be deleted right away. According to the policy, an idle resource is stopped as soon as its team lead approves the recommendation, and a snapshot or backup is taken before stopping a database. The policy explicitly states that idle resources are stopped, not deleted, and that deletion is only allowed after 30 days of inactivity. Therefore, an idle resource should not be deleted immediately. |
 
 ## Policy assistant: harder set
 
@@ -41,12 +42,11 @@ No misses.
 | Answers citing the right section | 3/3 (100%) |
 | Citations that point at the right section | 3/3 (100%) |
 | Answers containing the expected fact | 3/3 (100%) |
-| Uncovered questions declined | 5/6 (83%) |
+| Uncovered questions declined | 6/6 (100%) |
 
 | Missed question | Expected | What happened |
 |---|---|---|
 | Can we shrink a live server on a Tuesday afternoon? | rightsizing/Production safeguards | declined |
-| How quickly must a high severity anomaly be resolved? | decline | cited anomaly-response/Response times: A high severity anomaly must be acknowledged within 1 working day. |
 
 ## Optimisation Agent
 
@@ -57,7 +57,7 @@ No misses.
 | Runs where the model called every tool | 9/10 (90%) |
 | Explanations with no unsupported number | 10/10 (100%) |
 | Median seconds per recommendation | 28 |
-| Slowest run, seconds | 34 |
+| Slowest run, seconds | 32 |
 
 The action and savings come from fixed rules, so these measures cover only the model's part. The number check finds invented figures, not figures used wrongly.
 
