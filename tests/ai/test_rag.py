@@ -1,9 +1,9 @@
 import pytest
-from fakes import FakeLLM, json_reply, says
+from fakes import FakeLLM, check_reply, json_reply, says
 
 from ai.llm import LLMError
 from ai.policy import corpus_hash, load_chunks, topics
-from ai.rag import DECLINED, Hit, answer_question
+from ai.rag import DECLINED, Hit, answer_question, needs_check
 
 HITS = [Hit("tagging", "Tagging", "Mandatory tags", "team, environment, cost-center", 0.8),
         Hit("budgets", "Budgets", "Budget alerts", "over budget", 0.7)]
@@ -46,19 +46,40 @@ def test_corpus_hash_changes_with_the_text_or_the_model(tmp_path):
 
 
 def test_answer_cites_the_sources_the_model_used_and_ignores_invalid_numbers():
-    llm = FakeLLM([json_reply(answer="Three tags.", sources=[1, 1, 9])])
+    llm = FakeLLM([json_reply(answer="Three tags.", sources=[1, 1, 9]), check_reply(True)])
     result = answer_question(llm, "Which tags?", HITS)
     assert result.answered and result.answer == "Three tags."
     assert [h.doc_id for h in result.citations] == ["tagging"]
-    assert llm.requests[0]["format"]["required"] == ["covered", "answer", "sources"]
+    assert llm.requests[0]["format"]["required"] == ["asks", "quote", "covered", "answer", "sources"]
+    check = llm.requests[1]
+    assert check["think"] is True and "team, environment, cost-center" in check["messages"][-1]["content"]
 
 
 @pytest.mark.parametrize("reply", [json_reply(covered=False), json_reply(sources=[]),
-                                   json_reply(sources=[7]), json_reply(answer="  ")])
-def test_declines_when_not_covered_or_without_a_valid_citation(reply):
-    result = answer_question(FakeLLM([reply]), "Which tags?", HITS)
+                                   json_reply(sources=[7]), json_reply(answer="  "), json_reply(quote=""),
+                                   json_reply(quote="all servers are deleted on Fridays at noon")])
+def test_declines_when_not_covered_or_without_a_valid_citation_or_quote(reply):
+    llm = FakeLLM([reply])
+    result = answer_question(llm, "Which tags?", HITS)
     assert not result.answered and result.answer == DECLINED and result.citations == []
-    assert result.declined_by == "model"
+    assert result.declined_by == "model" and len(llm.requests) == 1
+
+
+def test_a_quote_on_the_topic_that_does_not_answer_the_question_is_declined():
+    """e.g. "acknowledged within 1 working day" quoted for a question about when it must be resolved."""
+    result = answer_question(FakeLLM([json_reply(), check_reply(False)]), "Which tags?", HITS)
+    assert not result.answered and result.declined_by == "check"
+
+
+@pytest.mark.parametrize("bad", ["not json", "{}"])
+def test_a_check_reply_in_the_wrong_format_declines(bad):
+    result = answer_question(FakeLLM([json_reply(), says(bad)]), "Which tags?", HITS)
+    assert not result.answered and result.declined_by == "check"
+
+
+def test_an_imperfectly_copied_quote_still_counts():
+    llm = FakeLLM([json_reply(quote="team, environment and cost-center"), check_reply(True)])
+    assert answer_question(llm, "Which tags?", HITS).answered
 
 
 def test_unrelated_question_is_declined_without_asking_the_model():
@@ -71,3 +92,16 @@ def test_unrelated_question_is_declined_without_asking_the_model():
 def test_a_reply_in_the_wrong_format_is_an_error():
     with pytest.raises(LLMError, match="expected format"):
         answer_question(FakeLLM([says("not json")]), "Which tags?", HITS)
+
+
+def test_a_yes_no_question_skips_the_second_check():
+    llm = FakeLLM([json_reply(answer="No.")])
+    assert answer_question(llm, "Can a viewer change the tags?", HITS).answered
+    assert len(llm.requests) == 1
+
+
+@pytest.mark.parametrize(("question", "checked"), [("How quickly must it be resolved?", True),
+                                                    ("Who approves?", True), ("Can analysts approve?", False),
+                                                    ("  Should it be deleted?", False)])
+def test_only_questions_asking_for_a_value_get_the_second_check(question, checked):
+    assert needs_check(question) is checked

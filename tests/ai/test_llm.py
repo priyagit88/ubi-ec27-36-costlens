@@ -96,6 +96,15 @@ def test_thinking_can_be_switched_on(server):
     assert FakeOllama.requests[-1][2]["think"] is True
 
 
+def test_thinking_can_be_switched_on_for_one_call(server):
+    FakeOllama.answers["/api/chat"] = (200, {"message": {"content": "ok"}, "total_duration": 0})
+    llm = client(server)
+    llm.chat([{"role": "user", "content": "hi"}], think=True)
+    assert FakeOllama.requests[-1][2]["think"] is True
+    llm.chat([{"role": "user", "content": "hi"}])
+    assert FakeOllama.requests[-1][2]["think"] is False
+
+
 def test_chat_without_tools_returns_text(server):
     FakeOllama.answers["/api/chat"] = (200, {"message": {"content": "Hello"}, "total_duration": 0})
     reply = client(server).chat([{"role": "user", "content": "hi"}])

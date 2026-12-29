@@ -23,7 +23,7 @@ from app.main import app
 from app.models import BillingFocus, CostAnomaly, PolicyChunk, Recommendation, ResourceUsage, User
 from app.seed import seed
 from app.services import agent_tools, policy
-from tests.ai.fakes import FakeLLM, json_reply
+from tests.ai.fakes import FakeLLM, check_reply, json_reply
 
 TEST_URL = os.getenv("TEST_DATABASE_URL")
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "backend" / "alembic.ini"
@@ -40,10 +40,12 @@ class Model(FakeLLM):
 
     down = False
 
-    def chat(self, messages, tools=None, temperature=0.0, format=None):
+    def chat(self, messages, tools=None, temperature=0.0, format=None, think=None):
         if self.down:
             raise LLMError("down")
-        return json_reply() if format else ChatReply(content="The resource is idle.")
+        if format:
+            return check_reply() if "answers" in format["properties"] else json_reply()
+        return ChatReply(content="The resource is idle.")
 
 
 def focus_row(line, resource, day, cost):
