@@ -14,28 +14,38 @@ API can report "AI unavailable" instead of hanging or crashing.
 
 # LLMError (a class). Our own error for any AI problem, such as "Ollama is not reachable".
 
-# ChatReply (a class). Holds one AI reply: content (the text), tool_calls (tools the AI asked for) and seconds (time taken).
+# ChatReply (a class). Holds one AI reply: content (the text), tool_calls (tools the AI asked for) and
+#   seconds (time taken).
 
 # Methods of the class OllamaClient
-# __init__. Runs when the client is created and saves its settings. It takes base_url (Ollama's address), chat_model (writer), embed_model (finder), timeout (longest wait, 120 seconds by default) and think (long hidden reasoning, off by default to save time). It returns nothing.
+# __init__. Runs when the client is created and saves its settings. It takes base_url (Ollama's address),
+#   chat_model (writer), embed_model (finder), timeout (longest wait, 120 seconds by default) and think
+#   (long hidden reasoning, off by default to save time). It returns nothing.
 
-# for_one_request. Makes a separate copy of the client for one question, so stopping one user's question does not stop another's. It takes no parameters and returns a new OllamaClient.
+# for_one_request. Makes a separate copy of the client for one question, so stopping one user's question
+#   does not stop another's. It takes no parameters and returns a new OllamaClient.
 
 # stop. Ends the current AI call by closing the connection. It takes no parameters and returns nothing.
 
-# _request. Sends one message to Ollama and waits for the reply. The other AI methods depend on it. It takes method (GET to read or POST to send), path (which Ollama service, such as /api/chat), body (the data to send) and timeout. It returns Ollama's reply as a dictionary, or raises LLMError.
+# _request. Sends one message to Ollama and waits for the reply. The other AI methods depend on it. It
+#   takes method (GET to read or POST to send), path (which Ollama service, such as /api/chat), body (the
+#   data to send) and timeout. It returns Ollama's reply as a dictionary, or raises LLMError.
 
-# installed_models. Asks Ollama which models are downloaded. It takes timeout (2 seconds by default) and returns a list of model names.
+# installed_models. Asks Ollama which models are downloaded. It takes timeout (2 seconds by default) and
+#   returns a list of model names.
 
-# status. Checks whether the AI is ready. It takes timeout and returns one of three words: up (ready), no_model (a model is missing) or down (Ollama can't be reached).
+# status. Checks whether the AI is ready. It takes timeout and returns one of three words: up (ready),
+#   no_model (a model is missing) or down (Ollama can't be reached).
 
-# chat. Sends a conversation to the writer model. It takes messages (the conversation), tools (tools the AI may ask for), temperature (0 keeps answers as consistent as possible) and format (a fixed shape for the reply, if needed). It returns a ChatReply.
+# chat. Sends a conversation to the writer model. It takes messages (the conversation), tools (tools the
+#   AI may ask for), temperature (0 keeps answers as consistent as possible) and format (a fixed shape
+#   for the reply, if needed). It returns a ChatReply.
 
-# embed. Turns texts into numbers using the finder model. It takes texts, a list of texts, and returns one list of 768 numbers for each text.
+# embed. Turns texts into numbers using the finder model. It takes texts, a list of texts, and returns
+#   one list of 768 numbers for each text.
 
-# has_model (outside the class). Checks whether one model is downloaded. It takes installed (the list of names) and wanted (the name to find). It returns True or False.
-
-
+# has_model (outside the class). Checks whether one model is downloaded. It takes installed (the list of
+#   names) and wanted (the name to find). It returns True or False.
 
 import copy
 import http.client
