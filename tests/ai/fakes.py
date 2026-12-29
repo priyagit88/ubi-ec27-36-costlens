@@ -23,8 +23,8 @@ class FakeLLM(OllamaClient):
         self.requests: list[dict] = []
         self.embedded: list[str] = []
 
-    def chat(self, messages, tools=None, temperature=0.0, format=None) -> ChatReply:
-        self.requests.append({"messages": list(messages), "tools": tools, "format": format})
+    def chat(self, messages, tools=None, temperature=0.0, format=None, think=None) -> ChatReply:
+        self.requests.append({"messages": list(messages), "tools": tools, "format": format, "think": think})
         return self.replies.pop(0)
 
     def embed(self, texts):
@@ -40,5 +40,12 @@ def calls(*names: str) -> ChatReply:
     return ChatReply(content="", tool_calls=[{"name": n, "arguments": {}} for n in names])
 
 
-def json_reply(covered=True, answer="Yes.", sources=(1,)) -> ChatReply:
-    return says(json.dumps({"covered": covered, "answer": answer, "sources": list(sources)}))
+def json_reply(covered=True, answer="Yes.", sources=(1,),
+               quote="team, environment, cost-center") -> ChatReply:
+    return says(json.dumps({"asks": "the question", "quote": quote, "covered": covered, "answer": answer,
+                            "sources": list(sources)}))
+
+
+def check_reply(answers=True) -> ChatReply:
+    """The second, narrower call: does the quoted sentence answer the question?"""
+    return says(json.dumps({"question_about": "x", "sentence_about": "x", "answers": answers}))
