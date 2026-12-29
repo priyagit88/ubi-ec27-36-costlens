@@ -48,9 +48,11 @@ async function request(path, init = {}, timeoutMs = 5000) {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...init,
       headers,
-      signal: AbortSignal.timeout(timeoutMs), // a hanging backend shows as an error instead of loading forever
+      // A hanging backend shows as an error instead of loading forever; a caller's own signal can stop it too.
+      signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(init.signal ? [init.signal] : [])]),
     })
   } catch (err) {
+    if (init.signal?.aborted) throw err // the user pressed Stop: not a fault, nothing to log
     // No answer at all: backend down, network error or the timeout.
     const error = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
     log.error('api.unreachable', { method, path: logPath, error })
@@ -143,8 +145,13 @@ const AI_TIMEOUT_MS = 180_000
 export const getPolicyTopics = () => request('/chat/topics')
 
 // `topic` limits the search to one policy document (metadata filter); left out = all policies.
-export const askAssistant = (question, topic) =>
-  request('/chat', { method: 'POST', body: JSON.stringify(topic ? { question, topic } : { question }) }, AI_TIMEOUT_MS)
+// `signal` stops the question; the server notices the closed request and stops the model.
+export const askAssistant = (question, topic, signal) =>
+  request(
+    '/chat',
+    { method: 'POST', body: JSON.stringify(topic ? { question, topic } : { question }), signal },
+    AI_TIMEOUT_MS,
+  )
 
 // The agent's audit trail (ai/agent.py): every tool call with input, output and status, and every step.
 

@@ -2,13 +2,17 @@ import { useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import { ApiError } from '../api'
 import { useAuth } from '../auth/AuthContext'
+import { BrandMark } from '../components/AppHeader'
+import { GlowInput } from '../components/ui/GlowInput'
+import { InfoTip } from '../components/ui/InfoTip'
+import { Spotlight } from '../components/ui/Spotlight'
 
 // Seeded demo accounts (backend/app/seed.py). Clicking one fills in the email.
 const DEMO_ACCOUNTS = [
+  { email: 'finops@costlens.example', label: 'FinOps' },
+  { email: 'lead.data-platform@costlens.example', label: 'Team lead' },
+  { email: 'viewer.checkout@costlens.example', label: 'Viewer' },
   { email: 'admin@costlens.example', label: 'Admin' },
-  { email: 'finops@costlens.example', label: 'FinOps analyst' },
-  { email: 'lead.payments@costlens.example', label: 'Team lead, Payments' },
-  { email: 'viewer.checkout@costlens.example', label: 'Viewer, Checkout' },
 ]
 
 const ICON = {
@@ -66,79 +70,85 @@ export function LoginPage() {
   }
 
   return (
-    <main className="signin">
-      <div>
-        <h1>CostLens</h1>
-        <p className="muted">Multi-cloud FinOps cost intelligence</p>
-      </div>
-
-      <form onSubmit={handleSubmit}>
-        <h2>Sign in</h2>
-
-        <label htmlFor="email" className="field">
-          Email
-        </label>
-        <input
-          id="email"
-          type="email"
-          autoComplete="username"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="input"
-        />
-
-        <label htmlFor="password" className="field">
-          Password
-        </label>
-        <div className="password">
-          <input
-            id="password"
-            type={showPassword ? 'text' : 'password'}
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="input"
-          />
-          <button
-            type="button"
-            className="password__toggle"
-            aria-pressed={showPassword}
-            aria-label={showPassword ? 'Hide password' : 'Show password'}
-            onClick={() => setShowPassword((v) => !v)}
-          >
-            {showPassword ? <EyeOff /> : <Eye />}
-          </button>
+    <div className="signin-page">
+      <Spotlight />
+      <main className="signin">
+        <div className="signin__brand">
+          <BrandMark size={22} />
+          <h1>CostLens</h1>
+          <p className="signin__tagline">Every cloud bill, one clear view.</p>
         </div>
 
-        {error && (
-          <p role="alert" className="alert alert--start">
-            {error}
-          </p>
-        )}
+        <form onSubmit={handleSubmit}>
+          <label htmlFor="email" className="field">
+            Email
+          </label>
+          <GlowInput
+            id="email"
+            type="email"
+            autoComplete="username"
+            placeholder="you@company.com"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
 
-        <button type="submit" disabled={submitting} className="btn btn--primary">
-          {submitting ? 'Signing in…' : 'Sign in'}
-        </button>
-      </form>
-
-      <div>
-        <p className="strong">Demo accounts</p>
-        <p className="muted">
-          Password: the <code className="mono">DEMO_USER_PASSWORD</code> value in <code className="mono">.env</code>
-        </p>
-        <ul>
-          {DEMO_ACCOUNTS.map((account) => (
-            <li key={account.email}>
-              <button type="button" onClick={() => setEmail(account.email)} className="link">
-                {account.email}
+          <label htmlFor="password" className="field">
+            Password
+          </label>
+          <div className="password">
+            <GlowInput
+              id="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            >
+              <button
+                type="button"
+                className="password__toggle"
+                aria-pressed={showPassword}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                {showPassword ? <EyeOff /> : <Eye />}
               </button>
-              <span className="muted small">{account.label}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </main>
+            </GlowInput>
+          </div>
+
+          {error && (
+            <p role="alert" className="alert alert--start">
+              {error}
+            </p>
+          )}
+
+          <button type="submit" disabled={submitting} className="btn btn--primary">
+            {submitting ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+
+        <div className="demo">
+          <p className="demo__title">
+            Demo accounts{' '}
+            <InfoTip label="Demo password">The password is the DEMO_USER_PASSWORD value in .env.</InfoTip>
+          </p>
+          <ul className="demo__list">
+            {DEMO_ACCOUNTS.map((account) => (
+              <li key={account.email}>
+                <button
+                  type="button"
+                  title={account.email}
+                  aria-pressed={email === account.email}
+                  onClick={() => setEmail(account.email)}
+                >
+                  {account.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </main>
+    </div>
   )
 }

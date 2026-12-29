@@ -2,7 +2,9 @@
 port, so the real HTTP code runs without downloading a model."""
 
 import json
+import socket
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -122,3 +124,45 @@ def test_ollama_error_answers_become_readable_errors(server):
 def test_unreachable_ollama_is_a_readable_error():
     with pytest.raises(LLMError, match="not reachable"):
         OllamaClient("http://127.0.0.1:9", "m", "e", timeout=1).chat([{"role": "user", "content": "hi"}])
+
+
+@pytest.fixture
+def slow_server():
+    """Accepts a request and never answers; `closed` is set when the client hangs up."""
+    listener = socket.create_server(("127.0.0.1", 0))
+    asked, closed = threading.Event(), threading.Event()
+
+    def serve():
+        connection, _ = listener.accept()
+        with connection:
+            connection.recv(65536)
+            asked.set()
+            while connection.recv(65536):
+                pass
+            closed.set()
+
+    threading.Thread(target=serve, daemon=True).start()
+    yield f"http://127.0.0.1:{listener.getsockname()[1]}", asked, closed
+    listener.close()
+
+
+def test_stop_ends_a_running_call_and_hangs_up_on_ollama(slow_server):
+    url, asked, closed = slow_server
+    llm = OllamaClient(url, "m", "e", timeout=30).for_one_request()
+    threading.Thread(target=lambda: (asked.wait(5), llm.stop()), daemon=True).start()
+    started = time.monotonic()
+    with pytest.raises(LLMError, match="Stopped by the user"):
+        llm.chat([{"role": "user", "content": "hi"}])
+    assert time.monotonic() - started < 5       # not the 30 s timeout
+    assert closed.wait(5)                       # Ollama sees the closed connection and stops too
+
+
+def test_a_stopped_request_starts_no_new_call_and_leaves_others_alone(server):
+    FakeOllama.answers["/api/embed"] = (200, {"embeddings": [[0.1]]})
+    shared = client(server)
+    mine, other = shared.for_one_request(), shared.for_one_request()
+    mine.stop()
+    with pytest.raises(LLMError, match="Stopped by the user"):
+        mine.embed(["a"])
+    assert FakeOllama.requests == []
+    assert other.embed(["a"]) == shared.embed(["a"]) == [[0.1]]

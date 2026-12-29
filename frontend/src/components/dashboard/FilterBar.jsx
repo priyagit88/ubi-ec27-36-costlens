@@ -1,98 +1,65 @@
 import { providerName, teamName } from '../../format'
-
-const FIELD = 'input'
-
-function Select({ label, value, options, format, onChange }) {
-  return (
-    <label className="field">
-      {label}
-      <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} className={FIELD}>
-        <option value="">All</option>
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {format ? format(o) : o}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
-}
+import { FilterSelect } from '../lists/ListControls'
+import { DateRangePicker } from '../ui/DateRangePicker'
+import { Segmented } from '../ui/Segmented'
 
 // One filter row above all charts; every change updates the page URL (so a view can be refreshed/shared).
-export function FilterBar({ filters, options, showTeam, onChange, onReset }) {
+export function FilterBar({ filters, options, showTeam, onChange, onRange, onReset }) {
   const measure = filters.measure ?? 'billed'
+  const hasFilters = Object.keys(filters).length > 0
   return (
-    <div className="toolbar">
-      <label className="field">
-        From
-        <input
-          type="date"
-          className={FIELD}
-          value={filters.start ?? ''}
+    <div className="toolbar toolbar--pills">
+      <div className="toolbar__scroll">
+        <DateRangePicker
+          start={filters.start ?? ''}
+          end={filters.end ?? ''}
           min={options.first_day ?? undefined}
-          max={filters.end ?? options.last_day ?? undefined}
-          onChange={(e) => onChange('start', e.target.value)}
-        />
-      </label>
-      <label className="field">
-        To
-        <input
-          type="date"
-          className={FIELD}
-          value={filters.end ?? ''}
-          min={filters.start ?? options.first_day ?? undefined}
           max={options.last_day ?? undefined}
-          onChange={(e) => onChange('end', e.target.value)}
+          onChange={onRange}
         />
-      </label>
-      <Select
-        label="Provider"
-        value={filters.provider}
-        options={options.providers}
-        format={providerName}
-        onChange={(v) => onChange('provider', v)}
-      />
-      {showTeam && (
-        <Select
-          label="Team"
-          value={filters.team}
-          options={options.teams}
-          format={teamName}
-          onChange={(v) => onChange('team', v)}
+        <FilterSelect
+          label="Provider"
+          value={filters.provider}
+          options={options.providers}
+          format={providerName}
+          onChange={(v) => onChange('provider', v)}
         />
-      )}
-      <Select
-        label="Environment"
-        value={filters.environment}
-        options={options.environments}
-        onChange={(v) => onChange('environment', v)}
-      />
-      <Select
-        label="Category"
-        value={filters.service_category}
-        options={options.service_categories}
-        onChange={(v) => onChange('service_category', v)}
-      />
+        {showTeam && (
+          <FilterSelect
+            label="Team"
+            value={filters.team}
+            options={options.teams}
+            format={teamName}
+            onChange={(v) => onChange('team', v)}
+          />
+        )}
+        <FilterSelect
+          label="Environment"
+          value={filters.environment}
+          options={options.environments}
+          onChange={(v) => onChange('environment', v)}
+        />
+        <FilterSelect
+          label="Category"
+          value={filters.service_category}
+          options={options.service_categories}
+          onChange={(v) => onChange('service_category', v)}
+        />
 
-      <div className="field">
-        Cost
-        <div className="segmented" role="group" aria-label="Cost measure">
-          {['billed', 'effective'].map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={measure === m}
-              onClick={() => onChange('measure', m === 'billed' ? '' : m)}
-            >
-              {m === 'billed' ? 'Billed' : 'Effective'}
-            </button>
-          ))}
-        </div>
       </div>
-
-      <button type="button" onClick={onReset} className="link">
-        Reset filters
-      </button>
+      <span className="toolbar__end">
+        {hasFilters && (
+          <button type="button" onClick={onReset} className="link">
+            Reset
+          </button>
+        )}
+        <Segmented
+          label="Cost measure"
+          value={measure}
+          options={[{ value: 'billed', label: 'Billed' }, { value: 'effective', label: 'Effective' }]}
+          onChange={(m) => onChange('measure', m === 'billed' ? '' : m)}
+        />
+      </span>
     </div>
   )
 }

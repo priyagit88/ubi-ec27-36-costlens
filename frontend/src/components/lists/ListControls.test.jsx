@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { pickOption } from '../../test/helpers'
 import { FilterSelect, Pager, SearchBox } from './ListControls'
 
 describe('Pager', () => {
@@ -9,19 +10,19 @@ describe('Pager', () => {
     render(<Pager total={312} limit={50} offset={50} onOffset={onOffset} />)
 
     expect(screen.getByText('Showing 51–100 of 312')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: '← Previous' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Next →' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Previous' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(onOffset.mock.calls).toEqual([[0], [100]])
   })
 
   it('disables Previous on the first page and Next on the last', () => {
     const { rerender } = render(<Pager total={120} limit={50} offset={0} onOffset={() => {}} />)
-    expect(screen.getByRole('button', { name: '← Previous' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Next →' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled()
 
     rerender(<Pager total={120} limit={50} offset={100} onOffset={() => {}} />)
     expect(screen.getByText('Showing 101–120 of 120')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Next →' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
   })
 
   it('is hidden when everything fits on one page', () => {
@@ -63,9 +64,14 @@ describe('FilterSelect', () => {
       />,
     )
 
-    const select = screen.getByRole('combobox', { name: 'Provider' })
-    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['All', 'AWS', 'AZURE'])
-    await userEvent.selectOptions(select, 'AZURE')
+    expect(screen.getByRole('button', { name: 'Provider: All' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Provider: All' }))
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['All', 'AWS', 'AZURE'])
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument()) // after the close animation
+
+    await pickOption('Provider', 'AZURE')
     expect(onChange).toHaveBeenCalledWith('azure')
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument()) // picking closes the menu
   })
 })

@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { ApiError, fetchBudgetOverview, fetchUntagged } from '../api'
 import { useAuth } from '../auth/AuthContext'
-import { AppHeader } from '../components/AppHeader'
 import { BudgetStatusBadge, MeterLegend, MeterList } from '../components/budgets/BudgetMeters'
 import { ChartCard, DataTable } from '../components/charts/ChartCard'
 import { EmptyState, ErrorBox, Loading } from '../components/PageStates'
 import { RankedBars } from '../components/charts/RankedBars'
+import { GlowingEffect } from '../components/ui/GlowingEffect'
+import { InfoTip } from '../components/ui/InfoTip'
+import { Segmented } from '../components/ui/Segmented'
 import { money, monthName, percent, shortDate, teamName } from '../format'
 
 const STATUS_WORD = { on_track: 'On track', at_risk: 'At risk', over: 'Over budget' }
@@ -59,29 +61,20 @@ export function BudgetsPage() {
 
   return (
     <div className="app">
-      <AppHeader />
       <main className="container page">
         <div className="page-head">
           <div className="page-head__title">
             <h1>Budgets</h1>
-            <p className="muted">
-              {seesAllTeams ? 'All teams' : `${user?.team_name} team`}, billed cost against the monthly budget
-              {o?.as_of && <>, data through {shortDate(o.as_of)}</>}
-            </p>
+            {!seesAllTeams && <span className="chip">{user?.team_name}</span>}
+            {o?.as_of && <span className="chip">Through {shortDate(o.as_of)}</span>}
           </div>
           {o && (
-            <div className="segmented" role="group" aria-label="Month">
-              {o.months.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={m === o.month}
-                  onClick={() => setSearchParams(new URLSearchParams({ month: m }))}
-                >
-                  {monthName(m)}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="Month"
+              value={o.month}
+              options={o.months.map((m) => ({ value: m, label: monthName(m) }))}
+              onChange={(m) => setSearchParams(new URLSearchParams({ month: m }))}
+            />
           )}
         </div>
 
@@ -101,8 +94,14 @@ export function BudgetsPage() {
           <div className={`stack ${loading ? 'stale' : ''}`} aria-busy={loading}>
             {/* The figure to check first: the month-end forecast (or the final actual). */}
             <section className="forecast">
-              <p className="muted small">
-                {monthName(o.month)}, {monthOver ? 'final cost' : 'forecast for the month'}
+              <GlowingEffect />
+              <p className="muted">
+                {monthName(o.month)}, {monthOver ? 'final cost' : 'forecast for the month'}{' '}
+                {!monthOver && (
+                  <InfoTip label="How the forecast works" align="start">
+                    {o.method}.
+                  </InfoTip>
+                )}
               </p>
               <div className="forecast__line">
                 <span className="forecast__figure">{money(o.forecast)}</span>
@@ -111,21 +110,20 @@ export function BudgetsPage() {
                 </span>
                 <BudgetStatusBadge status={o.status} />
               </div>
-              <p className="muted small">
-                {monthOver && `All ${o.days_in_month} days have data.`}
-                {notStarted && `No data for this month yet: the whole month is forecast.`}
-                {!monthOver &&
-                  !notStarted &&
-                  `${money(o.actual)} so far (${o.days_with_data} of ${o.days_in_month} days) + ${money(o.forecast - o.actual)} forecast for the remaining ${o.days_in_month - o.days_with_data} day(s).`}
-                {!monthOver && <> {o.method}.</>}
-              </p>
+              {!monthOver && (
+                <p className="muted">
+                  {notStarted
+                    ? 'No data for this month yet'
+                    : `${money(o.actual)} so far (${o.days_with_data} of ${o.days_in_month} days)`}
+                </p>
+              )}
             </section>
 
             {/* With one team in view (team lead / viewer) a one-row list would only repeat the hero. */}
             {o.teams.length > 1 && (
               <ChartCard
                 title={`By team, ${monthName(o.month)}`}
-                subtitle={seesAllTeams ? 'Most at risk first. Untagged cost has no budget (see below).' : undefined}
+                info={seesAllTeams ? 'Most at risk first. Untagged cost has no budget.' : undefined}
                 table={
                   <DataTable
                     headers={['Team', 'Budget', 'Actual so far', 'Forecast', '% of budget', 'Status']}
@@ -147,7 +145,7 @@ export function BudgetsPage() {
 
             <ChartCard
               title="Month by month"
-              subtitle={`${o.teams.length > 1 ? 'Total of the teams above' : teamName(o.teams[0]?.team ?? '')}; open months include the forecast`}
+              info="Open months include the forecast."
               table={
                 <DataTable
                   headers={['Month', 'Budget', 'Actual', 'Forecast', 'Status']}
@@ -169,20 +167,16 @@ export function BudgetsPage() {
 
         {seesAllTeams && untagged && (
           <section className="stack">
-            <div>
+            <div className="page-head__title">
               <h2>Untagged cost</h2>
-              <p className="muted">
-                Resources without a team tag can't be charged back to a team.{' '}
-                <span className="strong">
-                  {money(untagged.untagged_cost)} = {(untagged.share * 100).toFixed(1)}% of all spend
-                </span>{' '}
-                ({untagged.months.map((m) => `${monthName(m.month)} ${(m.share * 100).toFixed(1)}%`).join(', ')}).
-              </p>
+              <span className="chip chip--accent">
+                {money(untagged.untagged_cost)} · {(untagged.share * 100).toFixed(1)}% of all spend
+              </span>
+              <InfoTip label="About untagged cost">Resources without a team tag can't be charged back to a team.</InfoTip>
             </div>
             <div className="pair">
               <RankedBars
                 title="Untagged cost by month"
-                subtitle="Billed cost with no team tag"
                 items={untagged.months.map((m) => ({ key: monthName(m.month), split: null, cost: m.untagged_cost }))}
                 label={(k) => k}
                 columnName="Month"
@@ -190,7 +184,6 @@ export function BudgetsPage() {
               {/* Each service name belongs to one cloud only, so no provider suffix (keeps the labels short). */}
               <RankedBars
                 title="Top untagged services"
-                subtitle="Where to start tagging"
                 items={untagged.top_services.map((s) => ({ key: s.service_name, split: null, cost: s.cost }))}
                 label={(k) => k}
                 columnName="Service"

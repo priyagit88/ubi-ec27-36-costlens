@@ -1,0 +1,11 @@
+%% LangGraph nodes of the Optimisation Agent (ai/agent.py).
+flowchart LR
+  S(["start"]) --> C{"check<br/>time and turn limit"}
+  C -->|"within limits"| M["model<br/>picks tools"]
+  M -->|"tool calls"| T["tools<br/>run and record"]
+  T --> C
+  M -->|"no more calls"| F["fill<br/>run skipped tools"]
+  C -->|"limit reached"| F
+  F --> D["decide<br/>fixed rules"]
+  D --> E["explain<br/>model writes text"]
+  E --> Z(["pending draft"])

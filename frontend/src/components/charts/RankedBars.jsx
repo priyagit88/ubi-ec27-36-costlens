@@ -2,13 +2,13 @@ import { money } from '../../format'
 import { ChartCard, DataTable } from './ChartCard'
 
 // Horizontal bars, largest first (the API sorts them): name, bar and value on one compact line each.
-export function RankedBars({ title, subtitle, items, label, columnName }) {
+export function RankedBars({ title, info, items, label, columnName }) {
   const data = items.map((i) => ({ name: label(i.key), cost: i.cost }))
   const max = Math.max(0, ...data.map((d) => d.cost))
   const table = <DataTable headers={[columnName, 'Cost']} rows={data.map((d) => [d.name, money(d.cost)])} />
 
   return (
-    <ChartCard title={title} subtitle={subtitle} table={table}>
+    <ChartCard title={title} info={info} table={table}>
       {data.length === 0 ? (
         <p className="empty muted">No costs match these filters.</p>
       ) : (

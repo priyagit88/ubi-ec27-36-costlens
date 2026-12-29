@@ -29,13 +29,13 @@ function History({ entries }) {
     <section aria-label="Status history">
       <h3>History</h3>
       {entries.length === 0 ? (
-        <p className="muted small">No status changes yet.</p>
+        <p className="muted">No status changes yet.</p>
       ) : (
         <ol>
           {entries.map((e) => (
-            <li key={e.id} className="small">
+            <li key={e.id}>
               <span className="strong">
-                {statusOf(e.old_value)} → {statusOf(e.new_value)}
+                {statusOf(e.old_value)} to {statusOf(e.new_value)}
               </span>{' '}
               by {e.user_name} ({ROLE_LABELS[e.user_role]}),{' '}
               <time dateTime={e.created_at}>{dateTime(e.created_at)}</time>
@@ -100,7 +100,7 @@ export function AnomalyDetailPanel({ anomalyId, canEdit, onClose, onSaved }) {
       <div className="detail__head">
         <h2>Anomaly details</h2>
         <button type="button" onClick={onClose} className="btn">
-          Close ✕
+          Close
         </button>
       </div>
 
@@ -119,11 +119,9 @@ export function AnomalyDetailPanel({ anomalyId, canEdit, onClose, onSaved }) {
       {shown && (
         <>
           <div>
-            <p className="strong">
-              {teamName(shown.team)} · {shown.environment} · {shown.service_name}
-            </p>
+            <p className="strong">{shown.service_name}</p>
             <p className="muted">
-              {providerName(shown.provider)}, {shortDate(shown.usage_date)} ({shown.day_type})
+              {teamName(shown.team)} · {shown.environment} · {providerName(shown.provider)} · {shortDate(shown.usage_date)}
             </p>
             <div className="detail__marks">
               <SeverityBadge severity={shown.severity} />
@@ -142,7 +140,7 @@ export function AnomalyDetailPanel({ anomalyId, canEdit, onClose, onSaved }) {
           </dl>
 
           <div>
-            <p className="muted small">Daily cost of this service, ±14 days (billed)</p>
+            <h3>Daily cost</h3>
             <AnomalySeriesChart
               series={shown.series}
               spikeDay={shown.usage_date}
@@ -168,16 +166,14 @@ export function AnomalyDetailPanel({ anomalyId, canEdit, onClose, onSaved }) {
                 </select>
               </label>
               <label className="field">
-                <span>
-                  Note <span className="muted">(optional, max 500)</span>
-                </span>
+                Note
                 <textarea
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   maxLength={500}
                   rows={2}
                   className="input"
-                  placeholder="e.g. planned load test"
+                  placeholder="Optional, e.g. planned load test"
                 />
               </label>
               {saveError && (
@@ -186,11 +182,11 @@ export function AnomalyDetailPanel({ anomalyId, canEdit, onClose, onSaved }) {
                 </p>
               )}
               <button type="submit" disabled={saving} className="btn btn--primary">
-                {saving ? 'Saving…' : 'Save status'}
+                Save status
               </button>
             </form>
           ) : (
-            <p className="muted small">Your role can view but not change anomalies.</p>
+            <p className="muted">Your role can view but not change anomalies.</p>
           )}
         </>
       )}

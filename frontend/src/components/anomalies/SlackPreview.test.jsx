@@ -29,7 +29,7 @@ describe('SlackPreview', () => {
     const api = fakeApi(() => PREVIEW)
     render(<SlackPreview anomalyId="anom-1" />)
     expect(api).not.toHaveBeenCalled() // nothing is loaded until it is opened
-    await userEvent.click(screen.getByText('Slack notification preview'))
+    await userEvent.click(screen.getByText('Slack preview'))
     expect(await screen.findByText('Critical cost anomaly: SQL Database (payments)')).toBeInTheDocument()
     expect(screen.getByText('#finops-payments')).toBeInTheDocument()
     expect(screen.getByText('$64.70').tagName).toBe('STRONG')
@@ -41,7 +41,7 @@ describe('SlackPreview', () => {
   it('shows an error', async () => {
     fakeApi(() => ({ status: 404, body: { detail: 'Anomaly not found' } }))
     render(<SlackPreview anomalyId="x" />)
-    await userEvent.click(screen.getByText('Slack notification preview'))
+    await userEvent.click(screen.getByText('Slack preview'))
     expect(await screen.findByRole('alert')).toHaveTextContent('Anomaly not found')
   })
 })

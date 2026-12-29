@@ -1,0 +1,94 @@
+%% Database schema (Alembic 0001-0007). Solid lines are real foreign keys; dotted ones are logical links.
+erDiagram
+  teams ||--o{ users : "team_id (FK)"
+  teams ||--o{ budgets : "team_id (FK)"
+  users ||--o{ audit_log : "user_id (FK)"
+  users ||--o{ recommendations : "created_by / decided_by / executed_by (FK)"
+  users ||--o{ cost_anomalies : "status_updated_by (FK)"
+  cost_anomalies ||..o{ recommendations : "anomaly_id (logical)"
+  teams ||..o{ daily_team_cost : "team (logical)"
+  billing_focus }o..|| daily_team_cost : "summed by the pipeline (lineage)"
+  daily_team_cost ||..o{ cost_anomalies : "detected from (lineage)"
+  resource_usage }o..o{ recommendations : "resource_id (evidence)"
+  teams { varchar id PK
+    varchar name
+    varchar cost_center UK }
+  users { int id PK
+    varchar email UK
+    varchar full_name
+    varchar password_hash "Argon2"
+    varchar role "admin|finops|team_lead|viewer"
+    varchar team_id FK
+    bool is_active }
+  budgets { int id PK
+    varchar team_id FK
+    date month
+    numeric amount }
+  billing_focus { bigint id PK
+    varchar line_item_id
+    varchar provider
+    timestamptz charge_period_start
+    varchar service_name
+    varchar resource_id
+    numeric billed_cost
+    numeric effective_cost
+    jsonb tags
+    varchar x_team
+    varchar period }
+  daily_team_cost { bigint id PK
+    date usage_date
+    varchar provider
+    varchar team
+    varchar environment
+    varchar service_name
+    numeric billed_cost
+    numeric effective_cost
+    int line_count }
+  cost_anomalies { varchar anomaly_id PK
+    date usage_date
+    varchar team
+    varchar service_name
+    numeric actual_cost
+    numeric expected_cost
+    numeric z_score
+    varchar severity
+    varchar status
+    int status_updated_by FK }
+  recommendations { int id PK
+    varchar anomaly_id
+    varchar action
+    numeric estimated_savings
+    varchar savings_period
+    jsonb evidence "step trace"
+    varchar status "pending|approved|rejected|executed"
+    int created_by FK
+    int decided_by FK
+    int executed_by FK }
+  audit_log { bigint id PK
+    timestamptz created_at
+    int user_id FK
+    varchar action
+    varchar entity_type
+    varchar entity_id
+    jsonb old_value
+    jsonb new_value }
+  resource_usage { bigint id PK
+    varchar resource_id
+    date usage_date
+    float cpu_avg_pct
+    float cpu_p95_pct }
+  policy_chunks { int id PK
+    varchar doc_id
+    varchar section
+    text content
+    vector embedding "768-d" }
+  dq_results { int id PK
+    varchar check_name
+    varchar provider
+    varchar severity
+    varchar status
+    int failed_rows }
+  pipeline_runs { varchar run_id PK
+    varchar status
+    timestamptz started_at
+    jsonb stages }

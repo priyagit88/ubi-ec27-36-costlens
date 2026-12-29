@@ -49,7 +49,6 @@ export function MeterLegend({ showForecast }) {
       <span>
         <i className="key key--budget" /> Budget
       </span>
-      <span>Colour and icon show the status</span>
     </div>
   )
 }

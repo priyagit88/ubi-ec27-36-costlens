@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { ANOMALY_DETAIL, ANOMALY_PAGE, OPTIONS } from '../test/fixtures'
-import { CHECKOUT_VIEWER, fakeApi, renderAs } from '../test/helpers'
+import { CHECKOUT_VIEWER, fakeApi, queryFilterButton, renderAs } from '../test/helpers'
 import { AnomaliesPage } from './AnomaliesPage'
 
 function anomaliesApi() {
@@ -34,7 +34,7 @@ describe('AnomaliesPage', () => {
     expect(screen.getByTestId('url')).toHaveTextContent('/anomalies?id=anom-1')
 
     const panel = await screen.findByRole('complementary', { name: 'Anomaly details' })
-    expect(await within(panel).findByText('Open → Acknowledged')).toBeInTheDocument()
+    expect(await within(panel).findByText('Open to Acknowledged')).toBeInTheDocument()
     expect(within(panel).getByText('“planned load test”')).toBeInTheDocument()
 
     await userEvent.selectOptions(within(panel).getByRole('combobox', { name: 'Status' }), 'resolved')
@@ -67,13 +67,30 @@ describe('AnomaliesPage', () => {
     renderAs(<AnomaliesPage />, { user: CHECKOUT_VIEWER, route: '/anomalies?id=anom-1' })
     expect(await screen.findByText('Your role can view but not change anomalies.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save status' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('combobox', { name: 'Team' })).not.toBeInTheDocument()
+    expect(queryFilterButton('Team')).not.toBeInTheDocument()
+  })
+
+  it('resizes the panel with the keyboard, within its limits, and resets on a double click', async () => {
+    anomaliesApi()
+    renderAs(<AnomaliesPage />, { route: '/anomalies?id=anom-1' })
+    const handle = await screen.findByRole('separator', { name: 'Resize the details panel' })
+    expect(handle).toHaveAttribute('aria-valuenow', '33')
+
+    handle.focus()
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}')
+    expect(handle).toHaveAttribute('aria-valuenow', '43')
+    expect(handle.closest('.split').style.getPropertyValue('--panel-width')).toBe('43%')
+    await userEvent.keyboard('{End}{ArrowLeft}')
+    expect(handle).toHaveAttribute('aria-valuenow', '70')
+
+    await userEvent.dblClick(handle)
+    expect(handle).toHaveAttribute('aria-valuenow', '33')
   })
 
   it('closes the panel', async () => {
     anomaliesApi()
     renderAs(<AnomaliesPage />, { route: '/anomalies?id=anom-1' })
-    await userEvent.click(await screen.findByRole('button', { name: 'Close ✕' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Close' }))
     expect(screen.getByTestId('url')).toHaveTextContent(/^\/anomalies$/)
   })
 
@@ -91,7 +108,7 @@ describe('AnomaliesPage', () => {
     const panel = await screen.findByRole('complementary', { name: 'Anomaly details' })
     expect(await within(panel).findByRole('alert')).toHaveTextContent("Couldn't load this anomaly")
     await userEvent.click(within(panel).getByRole('button', { name: 'Retry' }))
-    expect(await within(panel).findByText('Open → Acknowledged')).toBeInTheDocument()
+    expect(await within(panel).findByText('Open to Acknowledged')).toBeInTheDocument()
   })
 
   it('shows the empty state for a search with no match', async () => {

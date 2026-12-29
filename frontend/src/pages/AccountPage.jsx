@@ -1,5 +1,4 @@
 import { useAuth } from '../auth/AuthContext'
-import { AppHeader } from '../components/AppHeader'
 import { SystemStatus } from '../components/SystemStatus'
 import { ROLE_LABELS } from '../format'
 
@@ -18,25 +17,29 @@ export function AccountPage() {
 
   return (
     <div className="app">
-      <AppHeader />
       <main className="container page">
         <div className="page-head">
-          <h1>{user.full_name}</h1>
+          <div className="page-head__title">
+            <h1>{user.full_name}</h1>
+            <span className="chip chip--accent">{ROLE_LABELS[user.role]}</span>
+          </div>
         </div>
-        <dl className="rows">
-          <div>
-            <dt>Email</dt>
-            <dd>{user.email}</dd>
-          </div>
-          <div>
-            <dt>Role</dt>
-            <dd>{ROLE_LABELS[user.role]}</dd>
-          </div>
-          <div>
-            <dt>Team</dt>
-            <dd>{user.team_name ?? 'All teams'}</dd>
-          </div>
-        </dl>
+        <section className="panel">
+          <dl className="rows">
+            <div>
+              <dt>Email</dt>
+              <dd>{user.email}</dd>
+            </div>
+            <div>
+              <dt>Role</dt>
+              <dd>{ROLE_LABELS[user.role]}</dd>
+            </div>
+            <div>
+              <dt>Team</dt>
+              <dd>{user.team_name ?? 'All teams'}</dd>
+            </div>
+          </dl>
+        </section>
         <p className="muted">{ROLE_DESCRIPTIONS[user.role]}</p>
 
         <section className="panel">

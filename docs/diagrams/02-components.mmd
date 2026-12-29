@@ -1,0 +1,38 @@
+%% Low-level design: modules and how a request flows from a page to the database.
+flowchart LR
+  subgraph FE["frontend/src"]
+    direction TB
+    PAGES["pages/*Page.jsx"]
+    COMP["components/<br/>charts, lists, ui"]
+    APIJS["api.js<br/>fetch + JWT"]
+    PAGES --> COMP
+    PAGES --> APIJS
+  end
+  subgraph BE["backend/app"]
+    direction TB
+    R["routers/<br/>9 domains"]
+    AU["auth.py<br/>roles, team scope"]
+    S["services/<br/>business rules"]
+    SC["schemas/<br/>Pydantic"]
+    M["models.py<br/>SQLAlchemy"]
+    R --> AU
+    R --> SC
+    R --> S
+    S --> M
+  end
+  subgraph AI["ai/"]
+    direction TB
+    RAGM["rag.py"]
+    AGM["agent.py<br/>LangGraph"]
+    REC["recommend.py<br/>rules"]
+    POL["policy.py<br/>chunks"]
+    LLM["llm.py<br/>Ollama client"]
+    RAGM --> POL
+    AGM --> REC
+    RAGM --> LLM
+    AGM --> LLM
+  end
+  APIJS -->|"HTTP"| R
+  S --> RAGM
+  S --> AGM
+  M --> DB[("PostgreSQL<br/>+ pgvector")]

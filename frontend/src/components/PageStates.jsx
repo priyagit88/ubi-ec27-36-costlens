@@ -1,13 +1,14 @@
 // The three non-data states every view shares (Step F.3, decisions.md D-049): loading, error with Retry,
 // and empty. One look everywhere, so a reviewer (and a user) always knows what the screen is doing.
 
+// Loading: pulsing placeholder rows (Uiverse skeleton); the label is read out, not shown.
 export function Loading({ label = 'Loading…' }) {
   return (
-    <div role="status" className="loading">
-      <span>{label}</span>
+    <div role="status" className="skeleton-block">
+      <span className="visually-hidden">{label}</span>
       <span aria-hidden="true" className="skeleton" />
-      <span aria-hidden="true" className="skeleton" />
-      <span aria-hidden="true" className="skeleton" />
+      <span aria-hidden="true" className="skeleton" style={{ width: '82%' }} />
+      <span aria-hidden="true" className="skeleton" style={{ width: '64%' }} />
     </div>
   )
 }

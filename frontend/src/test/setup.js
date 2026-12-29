@@ -18,3 +18,7 @@ class NoResizeObserver {
   disconnect() {}
 }
 vi.stubGlobal('ResizeObserver', NoResizeObserver)
+
+// jsdom has no pointer capture, which ResizeHandle uses while dragging.
+Element.prototype.setPointerCapture ??= () => {}
+Element.prototype.hasPointerCapture ??= () => false

@@ -1,3 +1,5 @@
+import { ActionRules, TOOL_QUESTIONS, toolResult } from './ToolResult'
+
 const STOP_WORDS = {
   model_done: 'the model said it had enough evidence',
   step_limit: 'the tool-call limit was reached',
@@ -36,25 +38,35 @@ function Step({ step, call }) {
   }
   if (step.kind === 'tool') {
     const status = step.status ?? 'ok'
+    const hasOutput = call?.output !== null && call?.output !== undefined
+    const result = hasOutput ? toolResult(step.tool, call.output) : null
+    const question = TOOL_QUESTIONS[step.tool]
+    const signature = (
+      <code className="mono">
+        {step.tool}({args(step.input)})
+      </code>
+    )
     return (
       <li className={`trace__step trace__step--${status}`}>
         <span className="trace__kind">{step.called_by === 'model' ? 'Tool, by the model' : 'Tool, by the agent'}</span>
         <span>
-          <code className="mono">
-            {step.tool}({args(step.input)})
-          </code>{' '}
+          {question ? <span className="strong">{question}</span> : signature}{' '}
           <span className={status === 'ok' || status === 'repeat' ? 'muted' : 'trace__bad'}>
             {STATUS_WORDS[status] ?? status}
           </span>
           {step.error && <span className="trace__bad"> · {step.error}</span>}
-          {call && call.output !== null && call.output !== undefined && (
-            <details className="trace__output">
-              <summary>Output</summary>
-              <pre className="mono">{JSON.stringify(call.output, null, 2)}</pre>
-            </details>
-          )}
         </span>
         <span className="muted small">{seconds(step.ms)}</span>
+        {(result || question || hasOutput) && (
+          <div className="trace__result">
+            {result}
+            <details className="trace__output">
+              <summary>Technical details</summary>
+              {question && signature}
+              {hasOutput && <pre className="mono">{JSON.stringify(call.output, null, 2)}</pre>}
+            </details>
+          </div>
+        )}
       </li>
     )
   }
@@ -77,28 +89,33 @@ function Step({ step, call }) {
 }
 
 // The agent's step trace for one recommendation (assignment 6.1 / AC-13): what the model asked for, every
-// tool call with its input, status and output, and why the run stopped. Read from the stored evidence.
-export function AgentTrace({ evidence, open = false }) {
+// tool call with what it found, its input and status, and why the run stopped. Read from the stored evidence.
+// `action` and `resourceId` come from the recommendation, for the table that shows why that action was chosen.
+export function AgentTrace({ evidence, action, resourceId, open = false }) {
   const steps = evidence?.steps ?? []
   const calls = evidence?.tool_calls ?? []
   if (steps.length === 0 && calls.length === 0) {
-    return <p className="muted small">No step trace was stored for this recommendation.</p>
+    return <p className="muted">No step trace was stored for this recommendation.</p>
   }
   const byStep = new Map(calls.map((c) => [c.step, c]))
   const byModel = calls.filter((c) => c.called_by === 'model').length
   const failed = calls.filter((c) => c.status === 'refused' || c.status === 'error').length
   const limits = evidence?.limits
+  const usage = calls.find(
+    (c) => c.tool === 'get_resource_usage' && c.output?.available && c.output.resource_id === resourceId,
+  )
   // Older runs stored only tool calls: show those as steps.
   const shown = steps.length > 0 ? steps : calls.map((c) => ({ kind: 'tool', ...c }))
 
   return (
     <details className="trace" open={open}>
       <summary>
-        <span className="strong">Agent step trace</span>{' '}
-        <span className="muted">
-          {evidence?.model_turns ?? 0} model turns · {calls.length} tool calls ({byModel} chosen by the model)
-          {failed > 0 && ` · ${failed} failed`}
+        <span className="strong">Agent step trace</span>
+        <span className="chip">{evidence?.model_turns ?? 0} model turns</span>
+        <span className="chip" title="Tool calls chosen by the model">
+          {calls.length} tool calls, {byModel} by the model
         </span>
+        {failed > 0 && <span className="chip trace__bad">{failed} failed</span>}
       </summary>
       <ol className="trace__list">
         {shown.map((step, i) => (
@@ -109,16 +126,20 @@ export function AgentTrace({ evidence, open = false }) {
           />
         ))}
       </ol>
-      {limits && (
-        <p className="muted small">
-          Limits: {limits.max_model_turns} model turns, {limits.max_tool_calls} tool calls, {limits.timeout_seconds} s.
-          The action and the amount come from fixed rules; the agent can only draft, a team lead approves.
-        </p>
-      )}
+      {action && <ActionRules action={action} cpu={usage?.output.cpu_avg_pct} />}
       {(evidence?.policies?.length ?? 0) > 0 && (
-        <p className="small">
-          <span className="strong">Policies cited:</span>{' '}
-          {evidence.policies.map((p) => `${p.title}, ${p.section}`).join('; ')}
+        <div className="panel__title">
+          <span className="strong">Policies cited</span>
+          {evidence.policies.map((p) => (
+            <span key={`${p.title}-${p.section}`} className="chip chip--accent">
+              {p.title}, {p.section}
+            </span>
+          ))}
+        </div>
+      )}
+      {limits && (
+        <p className="muted" title="The action and the amount come from fixed rules; a team lead approves.">
+          Limits: {limits.max_model_turns} model turns, {limits.max_tool_calls} tool calls, {limits.timeout_seconds} s
         </p>
       )}
     </details>

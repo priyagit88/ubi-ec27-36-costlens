@@ -1,3 +1,4 @@
+import { FilterSelect } from '../lists/ListControls'
 import { useEffect, useState } from 'react'
 import { CartesianGrid, Line, LineChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ApiError, fetchCommitmentSimulation } from '../../api'
@@ -5,6 +6,10 @@ import { money, moneyCompact, percent, providerName, shortDate } from '../../for
 import { AXIS_TICK, INK, SINGLE_SERIES, TOOLTIP_STYLE } from '../charts/chartTheme'
 import { ChartCard, DataTable } from '../charts/ChartCard'
 import { ErrorBox, Loading } from '../PageStates'
+import { GlowingEffect } from '../ui/GlowingEffect'
+import { InfoTip } from '../ui/InfoTip'
+import { NumberTicker } from '../ui/NumberTicker'
+import { Segmented } from '../ui/Segmented'
 
 const TERMS = [
   { label: '1 year', discount: 28 },
@@ -52,17 +57,23 @@ export function CommitmentSimulator({ providers }) {
 
   return (
     <section className="panel" aria-label="Commitment discount simulation">
+      <GlowingEffect />
       <div className="panel__head">
         <div className="panel__title">
-          <h2>Commitment discount simulation</h2>
-          <p className="muted small">Estimate, not a quote. Compute spend of the last 30 days.</p>
+          <h2>Commitment simulator</h2>
+          <span className="chip chip--accent">Estimate</span>
+          {result && (
+            <InfoTip label="How the simulation works">
+              {shortDate(result.window_start)} to {shortDate(result.window_end)}. {result.note}
+            </InfoTip>
+          )}
         </div>
       </div>
       <div className="sim">
-        <div className="stack">
+        <div className="sim__controls">
           <label className="field">
             <span>
-              Commit to <span className="strong">{percent(coverage)}</span> of the average day's compute spend
+              Commit <span className="strong">{percent(coverage)}</span> of daily compute spend
             </span>
             <input
               type="range"
@@ -75,31 +86,22 @@ export function CommitmentSimulator({ providers }) {
             />
           </label>
           <div className="field">
-            <span>Term (sets the discount)</span>
-            <div className="segmented" role="group" aria-label="Term">
-              {TERMS.map((t) => (
-                <button
-                  key={t.label}
-                  type="button"
-                  aria-pressed={discount === t.discount}
-                  onClick={() => setDiscount(t.discount)}
-                >
-                  {t.label}, {t.discount}%
-                </button>
-              ))}
-            </div>
+            <span>Term</span>
+            <Segmented
+              label="Term"
+              value={discount}
+              options={TERMS.map((t) => ({ value: t.discount, label: `${t.label}, ${t.discount}%` }))}
+              onChange={setDiscount}
+            />
           </div>
-          <label className="field">
-            Provider
-            <select className="input" value={provider} onChange={(e) => setProvider(e.target.value)}>
-              <option value="">All providers</option>
-              {providers.map((p) => (
-                <option key={p} value={p}>
-                  {providerName(p)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <FilterSelect
+            label="Provider"
+            value={provider}
+            options={providers}
+            format={providerName}
+            allLabel="All providers"
+            onChange={setProvider}
+          />
           {result && result.days > 0 && (
             <button type="button" className="btn" onClick={() => setCoverage(result.recommended_coverage)}>
               Use the best level ({percent(result.recommended_coverage)})
@@ -114,27 +116,28 @@ export function CommitmentSimulator({ providers }) {
             <p className="muted">No compute spend for this selection, so there is nothing to commit to.</p>
           )}
           {result && result.days > 0 && (
-            <div className={loading ? 'stale' : undefined}>
+            <div className={`stack ${loading ? 'stale' : ''}`}>
               <dl className="facts">
                 <div className="fact">
-                  <dt>Estimated saving</dt>
-                  <dd className="fact__value">{money(result.monthly_savings)}</dd>
-                  <dd className="fact__note">a month, {percent(result.savings_pct)} of compute</dd>
+                  <dt>Monthly saving</dt>
+                  <dd className="fact__value">
+                    <NumberTicker value={result.monthly_savings} format={money} />
+                  </dd>
+                  <dd className="fact__note">{percent(result.savings_pct)} of compute</dd>
                 </div>
                 <div className="fact">
-                  <dt>Commitment</dt>
-                  <dd className="fact__value">{money(result.monthly_commitment)}</dd>
-                  <dd className="fact__note">a month, paid used or not</dd>
+                  <dt>Monthly commitment</dt>
+                  <dd className="fact__value">
+                    <NumberTicker value={result.monthly_commitment} format={money} />
+                  </dd>
                 </div>
                 <div className="fact">
                   <dt>Commitment used</dt>
                   <dd className="fact__value">{percent(result.utilisation)}</dd>
-                  <dd className="fact__note">the rest is wasted</dd>
                 </div>
               </dl>
               <ChartCard
-                title="Monthly saving by commitment level"
-                subtitle={`${shortDate(result.window_start)} to ${shortDate(result.window_end)}, ${result.discount_pct}% discount`}
+                title="Saving by commitment level"
                 table={table}
               >
                 <div className="chart--small">
@@ -170,7 +173,6 @@ export function CommitmentSimulator({ providers }) {
                   </ResponsiveContainer>
                 </div>
               </ChartCard>
-              <p className="muted small">{result.note}</p>
             </div>
           )}
         </div>

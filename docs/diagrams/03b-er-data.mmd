@@ -1,0 +1,30 @@
+%% ER, part 2: data and AI tables. Dotted lines are lineage, not foreign keys.
+erDiagram
+  billing_focus }o..|| daily_team_cost : "summed into"
+  daily_team_cost ||..o{ cost_anomalies : "detected from"
+  billing_focus { varchar line_item_id
+    varchar provider
+    timestamptz charge_period_start
+    varchar service_name
+    varchar resource_id
+    numeric billed_cost
+    jsonb tags }
+  daily_team_cost { date usage_date
+    varchar provider
+    varchar team
+    varchar environment
+    varchar service_name
+    numeric billed_cost }
+  cost_anomalies { varchar anomaly_id PK
+    numeric actual_cost
+    numeric expected_cost }
+  resource_usage { varchar resource_id
+    date usage_date
+    float cpu_avg_pct }
+  policy_chunks { varchar doc_id
+    varchar section
+    vector embedding }
+  dq_results { varchar check_name
+    varchar status }
+  pipeline_runs { varchar run_id PK
+    jsonb stages }

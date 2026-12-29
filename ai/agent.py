@@ -22,6 +22,72 @@ Every step is recorded (`steps`), and every tool call with its input, output, st
 (`trace`), so a run can be audited and shown in the app.
 """
 
+# 3. agent.py: investigates one cost spike
+# The AI collects evidence using 4 tools. Then fixed rules choose the action and the money, and the AI
+#   only explains the result.
+
+# check → model → tools → check → ...  → fill → decide → explain
+# ToolError and AgentState (classes). ToolError means a tool refused a request. AgentState is the agent's
+#   notebook: messages, tool calls, steps, turns, the proposal and the explanation.
+
+# Small helper functions
+# tool_specs. Describes the 4 tools in the format Ollama expects. It takes no parameters and returns a
+#   list of tool descriptions.
+
+# ok_calls. Finds the successful calls of one tool. It takes state (the notebook) and tool (its name) and
+#   returns a list of those calls.
+
+# latest_output. Finds the newest successful result of one tool. It takes state, tool and match (optional
+#   conditions, such as action="stop"). It returns that result, or None if there isn't one.
+
+# _stored. Shortens a very long result before saving it in the record. It takes output and returns the
+#   same data, or a preview of the first 4,000 characters.
+
+# The main function
+# run_agent. Runs the whole investigation. It returns the completed notebook (AgentState). Its parameters
+#   are:
+
+#   Parameter       Meaning
+#   llm             The client that talks to the AI
+#   anomaly_id      Which cost spike to investigate
+#   tools           The real functions behind the 4 tools
+#   needed          Evidence that must be collected
+#   decide          The function with the fixed rules
+#   timeout         Time limit, 150 seconds
+#   max_tool_calls  At most 8 tool calls by the AI
+#   max_turns       At most 5 AI turns
+#   clock           Measures time; tests can use a fake one
+# Functions inside run_agent
+# Most of these take state, the notebook, and return the updated notebook. Only the ones that differ are
+#   described.
+
+# out_of_time. Checks whether the time limit has passed. It takes no parameters and returns True or
+#   False.
+
+# call_tool. Runs one tool and records the input, result and time. If a tool fails, it records the error
+#   and continues. It takes state, name (the tool), args (its input) and caller (model or agent). It
+#   returns the tool's result or an error message.
+
+# stop. Writes down why the investigation part ended. It takes state and reason, such as timeout, and
+#   returns nothing. It is different from stop in llm.py, which cancels an AI call.
+
+# check. Runs before every AI turn and checks the time and turn limits.
+
+# model. Asks the AI what to do next and saves its reply.
+
+# model_then. Runs model. If the AI asks for no tools, it marks the AI's part as finished.
+
+# run_tools. Runs the tools the AI asked for, up to the limit, and reminds the AI of any missing
+#   evidence.
+
+# fill. Collects required evidence that the AI skipped. This matters because a small AI model sometimes
+#   forgets a step.
+
+# decide_node. Uses the fixed rules to choose the action, and makes sure its saving has been calculated.
+
+# explain. Asks the AI to explain the decision in two or three sentences. If time has run out, it skips
+#   this.
+
 import json
 import time
 from collections.abc import Callable

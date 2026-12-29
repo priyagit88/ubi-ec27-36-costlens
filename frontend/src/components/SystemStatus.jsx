@@ -78,15 +78,11 @@ export function SystemStatus() {
   }, [])
 
   return (
-    <section aria-label="System status">
+    <section aria-label="System status" className="stack">
       <ul className="services">
         <StatusCard title="API" description={`FastAPI backend at ${API_BASE_URL}`} state={status.api} />
-        <StatusCard title="Database" description="PostgreSQL, as reported by /health" state={status.database} />
-        <StatusCard
-          title="AI model"
-          description="Local language models (Ollama) for the agent and chat"
-          state={status.ai}
-        />
+        <StatusCard title="Database" description="PostgreSQL" state={status.database} />
+        <StatusCard title="AI model" description="Ollama, for the agent and assistant" state={status.ai} />
       </ul>
       {status.error && (
         <div role="alert" className="alert alert--start">
@@ -97,15 +93,10 @@ export function SystemStatus() {
         </div>
       )}
       {status.ai !== 'up' && status.ai !== 'checking' && status.database === 'up' && (
-        <p className="muted small">
-          Degraded: costs, anomalies and budgets work, but the assistant and the agent need the AI models.
-        </p>
+        <p className="muted">Costs, anomalies and budgets work. The assistant and the agent need the AI model.</p>
       )}
-      {status.info && <p className="muted small">API {status.info}.</p>}
-      <p className="muted small">
-        {status.checkedAt
-          ? `Last checked ${status.checkedAt.toLocaleTimeString()}, refreshes every ${REFRESH_MS / 1000} s`
-          : 'Checking…'}
+      <p className="muted" title={status.info ? `API ${status.info}` : undefined}>
+        {status.checkedAt ? `Checked ${status.checkedAt.toLocaleTimeString()}` : 'Checking…'}
       </p>
     </section>
   )

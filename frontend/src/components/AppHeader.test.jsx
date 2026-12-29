@@ -16,7 +16,7 @@ describe('AppHeader', () => {
     const menu = document.getElementById('mobile-menu')
     expect(screen.getByRole('button', { name: 'Close menu' })).toHaveAttribute('aria-expanded', 'true')
     expect(
-      within(menu)
+      within(within(menu).getByRole('navigation'))
         .getAllByRole('link')
         .map((l) => l.textContent),
     ).toEqual(['Dashboard', 'Costs', 'Anomalies', 'Optimisation', 'Budgets', 'Data health', 'Assistant', 'Account'])
@@ -35,6 +35,12 @@ describe('AppHeader', () => {
     expect(menu.getByText('FinOps analyst')).toBeInTheDocument()
     await userEvent.click(menu.getByRole('button', { name: 'Log out' }))
     expect(auth.logout).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens the account page from the initials', async () => {
+    renderAs(<AppHeader />, { user: PAYMENTS_LEAD, route: '/costs' })
+    await userEvent.click(screen.getByRole('link', { name: 'Your account, Pay Lead' }))
+    expect(screen.getByTestId('url')).toHaveTextContent('/account')
   })
 
   it('shows Approvals only to the approver role', () => {

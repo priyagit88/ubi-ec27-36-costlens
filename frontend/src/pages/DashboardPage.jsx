@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { ApiError, fetchCostBreakdown, fetchCostSummary, fetchFilterOptions } from '../api'
 import { useAuth } from '../auth/AuthContext'
-import { AppHeader } from '../components/AppHeader'
 import { DailyCostChart } from '../components/charts/DailyCostChart'
 import { RankedBars } from '../components/charts/RankedBars'
 import { FilterBar } from '../components/dashboard/FilterBar'
@@ -77,19 +76,26 @@ export function DashboardPage() {
     setSearchParams(next)
   }
 
+  // Both ends in one URL update (two setFilter calls would each start from the same old URL).
+  function setRange(start, end) {
+    const next = new URLSearchParams(searchParams)
+    for (const [key, value] of [['start', start], ['end', end]]) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    setSearchParams(next)
+  }
+
   const measure = filters.measure ?? 'billed'
 
   return (
     <div className="app">
-      <AppHeader />
       <main className="container page">
         <div className="page-head">
           <div className="page-head__title">
             <h1>Cost overview</h1>
-            <p className="muted">
-              {seesAllTeams ? 'All teams, AWS and Azure' : `${user?.team_name} team, AWS and Azure`},{' '}
-              {measure === 'billed' ? 'billed cost' : 'effective cost (after negotiated discounts)'}
-            </p>
+            <span className="chip">{seesAllTeams ? 'All teams' : `${user?.team_name} team`}</span>
+            {measure !== 'billed' && <span className="chip chip--accent">After discounts</span>}
           </div>
         </div>
 
@@ -99,6 +105,7 @@ export function DashboardPage() {
             options={options}
             showTeam={seesAllTeams}
             onChange={setFilter}
+            onRange={setRange}
             onReset={() => setSearchParams(new URLSearchParams())}
           />
         )}
@@ -128,14 +135,14 @@ export function DashboardPage() {
         {data && data.summary.days > 0 && (
           // While new data loads, keep the old charts visible but faded (no flashing empty state).
           <div className={`stack ${loading ? 'stale' : ''}`} aria-busy={loading}>
-            <KpiTiles summary={data.summary} />
+            <KpiTiles summary={data.summary} daily={data.daily} />
             <div className="dash">
               <DailyCostChart items={data.daily} />
               <div className="stack">
                 {groupBy === 'team' ? (
                   <RankedBars
                     title="Cost by team"
-                    subtitle="Untagged = resources without a team tag"
+                    info="Untagged is cost from resources without a team tag."
                     items={data.byGroup}
                     label={teamName}
                     columnName="Team"
@@ -143,7 +150,6 @@ export function DashboardPage() {
                 ) : (
                   <RankedBars
                     title="Cost by environment"
-                    subtitle="prod, staging and dev"
                     items={data.byGroup}
                     label={(k) => k}
                     columnName="Environment"
@@ -151,7 +157,6 @@ export function DashboardPage() {
                 )}
                 <RankedBars
                   title="Cost by service category"
-                  subtitle="Compute, database, storage, …"
                   items={data.byCategory}
                   label={(k) => k}
                   columnName="Category"

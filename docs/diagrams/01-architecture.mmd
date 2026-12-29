@@ -1,0 +1,24 @@
+%% High-level design: three tiers. Matches docker-compose.yml. CI (GitHub Actions) checks every tier on each push.
+flowchart TB
+  subgraph P["Presentation tier"]
+    UI["React 19 + Vite SPA (JSX)<br/>served by nginx"]
+  end
+  subgraph A["Application tier"]
+    API["FastAPI REST API<br/>JWT auth, roles, services, audit"]
+    RAG["Policy assistant (RAG)<br/>top 4, cosine ≥ 0.55"]
+    AG["Optimisation Agent<br/>LangGraph, 4 tools"]
+  end
+  subgraph D["Data and AI tier"]
+    PG[("PostgreSQL 16<br/>+ pgvector")]
+    OL["Ollama<br/>qwen3:1.7b<br/>nomic-embed-text"]
+    PIPE["Pipeline job<br/>Bronze → Silver → Gold"]
+    LAKE[("CSV + Parquet<br/>local or S3")]
+  end
+  UI -->|"JSON + JWT"| API
+  API --> RAG
+  API --> AG
+  API -->|"SQL"| PG
+  RAG --> OL
+  AG --> OL
+  PIPE -->|"publish"| PG
+  PIPE <--> LAKE

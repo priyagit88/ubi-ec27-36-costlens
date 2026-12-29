@@ -1,0 +1,34 @@
+%% ER, part 1: people, approvals and audit. Solid lines are foreign keys.
+erDiagram
+  teams ||--o{ users : "team_id"
+  teams ||--o{ budgets : "team_id"
+  users ||--o{ audit_log : "user_id"
+  users ||--o{ recommendations : "created_by, decided_by, executed_by"
+  users ||--o{ cost_anomalies : "status_updated_by"
+  cost_anomalies ||..o{ recommendations : "anomaly_id"
+  teams { varchar id PK
+    varchar cost_center UK }
+  users { int id PK
+    varchar email UK
+    varchar role
+    varchar team_id FK }
+  budgets { int id PK
+    varchar team_id FK
+    date month
+    numeric amount }
+  audit_log { bigint id PK
+    int user_id FK
+    varchar action
+    varchar entity_id
+    jsonb new_value }
+  cost_anomalies { varchar anomaly_id PK
+    varchar team
+    numeric z_score
+    varchar severity
+    varchar status }
+  recommendations { int id PK
+    varchar anomaly_id
+    varchar action
+    numeric estimated_savings
+    jsonb evidence
+    varchar status }
