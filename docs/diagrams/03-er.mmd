@@ -1,94 +1,181 @@
-%% Database schema (Alembic 0001-0007). Solid lines are real foreign keys; dotted ones are logical links.
+%% Database schema: all 12 tables with every column (Alembic 0001-0007).
+%% Solid lines are real foreign keys; dotted lines are logical links, not enforced by the database.
 erDiagram
-  teams ||--o{ users : "team_id (FK)"
+  teams |o--o{ users : "team_id (FK, optional)"
   teams ||--o{ budgets : "team_id (FK)"
   users ||--o{ audit_log : "user_id (FK)"
-  users ||--o{ recommendations : "created_by / decided_by / executed_by (FK)"
-  users ||--o{ cost_anomalies : "status_updated_by (FK)"
-  cost_anomalies ||..o{ recommendations : "anomaly_id (logical)"
-  teams ||..o{ daily_team_cost : "team (logical)"
-  billing_focus }o..|| daily_team_cost : "summed by the pipeline (lineage)"
-  daily_team_cost ||..o{ cost_anomalies : "detected from (lineage)"
-  resource_usage }o..o{ recommendations : "resource_id (evidence)"
-  teams { varchar id PK
+  users ||--o{ recommendations : "created_by (FK)"
+  users |o--o{ recommendations : "decided_by, executed_by (FK, optional)"
+  users |o--o{ cost_anomalies : "status_updated_by (FK, optional)"
+  teams |o..o{ daily_team_cost : "team (or untagged)"
+  billing_focus }|..|| daily_team_cost : "summed into"
+  daily_team_cost }|..o| cost_anomalies : "detected from"
+  cost_anomalies |o..o{ recommendations : "anomaly_id"
+  resource_usage }o..o{ recommendations : "usage evidence"
+  policy_chunks }o..o{ recommendations : "policy evidence"
+  pipeline_runs }o..o{ dq_results : "same period"
+  teams {
+    varchar id PK
     varchar name
-    varchar cost_center UK }
-  users { int id PK
+    varchar cost_center UK
+  }
+  users {
+    int id PK
     varchar email UK
     varchar full_name
-    varchar password_hash "Argon2"
-    varchar role "admin|finops|team_lead|viewer"
+    varchar password_hash "Argon2 hash"
+    varchar role "admin, finops, team_lead, viewer"
     varchar team_id FK
-    bool is_active }
-  budgets { int id PK
+    bool is_active
+    timestamptz created_at
+  }
+  budgets {
+    int id PK
     varchar team_id FK
     date month
-    numeric amount }
-  billing_focus { bigint id PK
-    varchar line_item_id
-    varchar provider
-    timestamptz charge_period_start
-    varchar service_name
-    varchar resource_id
-    numeric billed_cost
-    numeric effective_cost
-    jsonb tags
-    varchar x_team
-    varchar period }
-  daily_team_cost { bigint id PK
-    date usage_date
-    varchar provider
-    varchar team
-    varchar environment
-    varchar service_name
-    numeric billed_cost
-    numeric effective_cost
-    int line_count }
-  cost_anomalies { varchar anomaly_id PK
-    date usage_date
-    varchar team
-    varchar service_name
-    numeric actual_cost
-    numeric expected_cost
-    numeric z_score
-    varchar severity
-    varchar status
-    int status_updated_by FK }
-  recommendations { int id PK
-    varchar anomaly_id
-    varchar action
-    numeric estimated_savings
-    varchar savings_period
-    jsonb evidence "step trace"
-    varchar status "pending|approved|rejected|executed"
-    int created_by FK
-    int decided_by FK
-    int executed_by FK }
-  audit_log { bigint id PK
+    numeric amount
+    varchar currency
+  }
+  audit_log {
+    bigint id PK
     timestamptz created_at
     int user_id FK
     varchar action
     varchar entity_type
     varchar entity_id
     jsonb old_value
-    jsonb new_value }
-  resource_usage { bigint id PK
+    jsonb new_value
+    text note
+  }
+  recommendations {
+    int id PK
+    varchar anomaly_id
+    varchar team
+    varchar provider
+    varchar service_name
+    varchar resource_id
+    varchar action
+    varchar current_size
+    varchar target_size
+    numeric estimated_savings
+    varchar savings_period
+    text savings_basis
+    text explanation
+    jsonb evidence
+    varchar status "pending, approved, rejected, executed"
+    int created_by FK
+    timestamptz created_at
+    int decided_by FK
+    timestamptz decided_at
+    text decision_note
+    int executed_by FK
+    timestamptz executed_at
+  }
+  cost_anomalies {
+    varchar anomaly_id PK
+    date usage_date
+    varchar day_type
+    varchar provider
+    varchar team
+    varchar environment
+    varchar cost_center
+    varchar service_name
+    varchar service_category
+    numeric actual_cost
+    numeric expected_cost
+    numeric baseline_std
+    numeric cost_delta
+    numeric z_score
+    varchar severity "medium, high, critical"
+    varchar period
+    varchar status "open, acknowledged, resolved"
+    text note
+    int status_updated_by FK
+    timestamptz status_updated_at
+  }
+  daily_team_cost {
+    bigint id PK
+    date usage_date
+    varchar provider
+    varchar team
+    varchar environment
+    varchar cost_center
+    varchar service_name
+    varchar service_category
+    numeric billed_cost
+    numeric effective_cost
+    int line_count
+    varchar period
+  }
+  billing_focus {
+    bigint id PK
+    varchar line_item_id
+    varchar provider
+    varchar provider_name
+    varchar billing_account_id
+    varchar sub_account_id
+    timestamptz charge_period_start
+    timestamptz charge_period_end
+    varchar charge_category
+    varchar charge_description
+    varchar service_name
+    varchar service_category
+    varchar resource_id
+    varchar region_id
+    numeric consumed_quantity
+    varchar consumed_unit
+    numeric billed_cost
+    numeric effective_cost
+    varchar billing_currency
+    jsonb tags
+    varchar x_team
+    varchar x_environment
+    varchar x_cost_center
+    varchar x_source_file
+    varchar period
+  }
+  resource_usage {
+    bigint id PK
+    varchar provider
     varchar resource_id
     date usage_date
+    varchar size
     float cpu_avg_pct
-    float cpu_p95_pct }
-  policy_chunks { int id PK
+    float cpu_p95_pct
+    float memory_avg_pct
+    float hours_running
+    varchar period
+  }
+  policy_chunks {
+    int id PK
     varchar doc_id
+    varchar doc_title
     varchar section
     text content
-    vector embedding "768-d" }
-  dq_results { int id PK
-    varchar check_name
-    varchar provider
-    varchar severity
-    varchar status
-    int failed_rows }
-  pipeline_runs { varchar run_id PK
+    varchar corpus_hash
+    vector embedding "768 numbers"
+  }
+  pipeline_runs {
+    varchar run_id PK
+    varchar period
+    varchar providers
+    bool generate
     varchar status
     timestamptz started_at
-    jsonb stages }
+    timestamptz finished_at
+    float duration_seconds
+    text error
+    jsonb stages
+  }
+  dq_results {
+    int id PK
+    varchar check_name
+    varchar provider
+    varchar period
+    varchar severity
+    varchar status
+    int failed_rows
+    int total_rows
+    text details
+    timestamptz run_at
+  }

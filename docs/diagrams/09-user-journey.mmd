@@ -1,4 +1,4 @@
-%% Main user journey: from an anomaly to an approved, audited action.
+%% Main user journey: from an anomaly to an approved, audited action. Solid arrow = request, dotted = reply.
 sequenceDiagram
   autonumber
   actor F as FinOps analyst
@@ -7,23 +7,36 @@ sequenceDiagram
   participant API as FastAPI
   participant AG as Agent
   participant DB as PostgreSQL
+  Note over F,DB: A. Sign in
   F->>UI: Sign in
   UI->>API: POST /auth/login
-  API-->>UI: JWT + role
+  API->>DB: find the user
+  DB-->>API: user row
+  API-->>UI: password is correct: JWT + role
+  Note over F,DB: B. See the anomalies
   F->>UI: Open Anomalies
   UI->>API: GET /anomalies
-  API->>DB: rows in the user's team scope
+  API->>DB: read anomalies in the user's team scope
+  DB-->>API: anomaly rows
   API-->>UI: anomalies with expected cost
+  Note over F,DB: C. Ask the agent
   F->>UI: Draft a recommendation
   UI->>API: POST /recommendations/{anomaly_id}/draft
   API->>AG: investigate with 4 tools
   AG-->>API: proposal + step trace
-  API->>DB: save pending + audit row
-  L->>UI: Open Approvals
+  API->>DB: save as pending + audit row
+  DB-->>API: saved
+  API-->>UI: recommendation, status pending
+  Note over F,DB: D. The owning team lead signs in and decides
+  L->>UI: Approve on Approvals page
   UI->>API: POST /recommendations/{id}/approve
   API->>API: check role and team (else 403 or 404)
   API->>DB: approved + audit row, one transaction
-  F->>UI: Carry out (simulated)
+  DB-->>API: saved
+  API-->>UI: status approved
+  Note over F,DB: E. Carry it out (simulated: no real cloud is changed)
+  F->>UI: Carry out
   UI->>API: POST /recommendations/{id}/execute
-  API->>DB: executed + audit row
-  API-->>UI: savings totals on the Dashboard
+  API->>DB: executed + audit row, one transaction
+  DB-->>API: saved
+  API-->>UI: status executed, now counted in savings

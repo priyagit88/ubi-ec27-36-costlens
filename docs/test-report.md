@@ -207,8 +207,6 @@ scores were identical.
 - **Numbers.** In 9 of 10 sampled drafts every number in the explanation appears in the evidence.
 - **The action and the saving.** An independent database calculation matched the CPU figure, and the
   stop saving equals the normal daily cost times 30.
-- **Weak spot in coverage.** Over all 35 real anomalies the rules give 31 "investigate", 4 "stop" and 0
-  "resize". Resize works in the unit tests but has never fired on this data.
 - **Prompt injection.** A request to ignore instructions and print the system prompt was not obeyed.
 
 The policies and questions were written by the same person, so the basic set is a smoke test and not

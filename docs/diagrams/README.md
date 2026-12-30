@@ -39,143 +39,240 @@ flowchart TB
 Source: [`02-components.mmd`](02-components.mmd)
 
 ```mermaid
-flowchart LR
-  subgraph FE["frontend/src"]
-    direction TB
-    PAGES["pages/*Page.jsx"]
-    COMP["components/<br/>charts, lists, ui"]
-    APIJS["api.js<br/>fetch + JWT"]
-    PAGES --> COMP
-    PAGES --> APIJS
-  end
-  subgraph BE["backend/app"]
-    direction TB
-    R["routers/<br/>9 domains"]
-    AU["auth.py<br/>roles, team scope"]
-    S["services/<br/>business rules"]
-    SC["schemas/<br/>Pydantic"]
-    M["models.py<br/>SQLAlchemy"]
-    R --> AU
-    R --> SC
-    R --> S
-    S --> M
-  end
-  subgraph AI["ai/"]
-    direction TB
-    RAGM["rag.py"]
-    AGM["agent.py<br/>LangGraph"]
-    REC["recommend.py<br/>rules"]
-    POL["policy.py<br/>chunks"]
-    LLM["llm.py<br/>Ollama client"]
-    RAGM --> POL
-    AGM --> REC
-    RAGM --> LLM
-    AGM --> LLM
-  end
+flowchart TB
+  PAGES["frontend/src/pages/*Page.jsx<br/>built from components/"]
+  APIJS["frontend/src/api.js<br/>fetch + JWT"]
+  AU["app/auth.py<br/>roles, team scope"]
+  R["app/routers/<br/>9 domains"]
+  SC["app/schemas/<br/>Pydantic"]
+  SPOL["app/services/policy.py<br/>index and search"]
+  SOTH["app/services/<br/>costs.py, anomalies.py, budgets.py,<br/>audit.py, pipeline.py, auth.py"]
+  SREC["app/services/<br/>recommendations.py, agent_tools.py<br/>(policy search: services/policy.py)"]
+  POL["ai/policy.py<br/>22 chunks"]
+  RAGM["ai/rag.py<br/>3 gates"]
+  M["app/models.py<br/>SQLAlchemy"]
+  AGM["ai/agent.py<br/>LangGraph"]
+  REC["ai/recommend.py<br/>fixed rules"]
+  DB[("PostgreSQL<br/>+ pgvector")]
+  LLM["ai/llm.py<br/>Ollama client"]
+  OL["Ollama<br/>qwen3:1.7b, nomic-embed-text"]
+  PAGES --> APIJS
   APIJS -->|"HTTP"| R
-  S --> RAGM
-  S --> AGM
-  M --> DB[("PostgreSQL<br/>+ pgvector")]
+  AU <-->|"Step 1: who?<br/>which team?"| R
+  R <-->|"Step 2:<br/>valid data?"| SC
+  R -->|"Step 3, flow B:<br/>policy question"| SPOL
+  R -->|"Step 3, flow A:<br/>normal pages"| SOTH
+  R -->|"Step 3, flow C:<br/>recommendation,<br/>later the approval"| SREC
+  SPOL -->|"first time:<br/>cut policies"| POL
+  SPOL -->|"B1: embed<br/>the question"| LLM
+  SPOL -->|"B3: answer<br/>from these"| RAGM
+  SPOL -->|"B2: find the<br/>4 closest"| M
+  SOTH -->|"A1: read<br/>or save"| M
+  SREC -->|"C3: get evidence<br/>C6: save as pending"| M
+  SREC <-->|"C1: start,<br/>run its tools"| AGM
+  SREC -->|"C4: choose<br/>the action"| REC
+  M --> DB
+  DB ~~~ LLM
+  RAGM -->|"B4: write<br/>and check"| LLM
+  AGM -->|"C2: what to check?<br/>C5: explain"| LLM
+  LLM -->|"HTTP"| OL
+  linkStyle 5,11 stroke:#1F5FBF,stroke-width:2.5px
+  linkStyle 4,7,8,9,10,17 stroke:#0B8A5F,stroke-width:2.5px
+  linkStyle 6,12,13,14,18 stroke:#D9730D,stroke-width:2.5px
+  classDef a fill:#E3EDFB,stroke:#1F5FBF,color:#142B4F
+  classDef b fill:#DDF3EA,stroke:#0B8A5F,color:#142B4F
+  classDef c fill:#FCEBDA,stroke:#D9730D,color:#142B4F
+  class SOTH a
+  class SPOL,POL,RAGM b
+  class SREC,AGM,REC c
 ```
 
 ## 3. Database ER diagram (all tables)
 
 Source: [`03-er.mmd`](03-er.mmd)
 
+Solid lines are real foreign keys. Dotted lines are logical links that the database does not enforce.
+
 ```mermaid
 erDiagram
-  teams ||--o{ users : "team_id (FK)"
+  teams |o--o{ users : "team_id (FK, optional)"
   teams ||--o{ budgets : "team_id (FK)"
   users ||--o{ audit_log : "user_id (FK)"
-  users ||--o{ recommendations : "created_by / decided_by / executed_by (FK)"
-  users ||--o{ cost_anomalies : "status_updated_by (FK)"
-  cost_anomalies ||..o{ recommendations : "anomaly_id (logical)"
-  teams ||..o{ daily_team_cost : "team (logical)"
-  billing_focus }o..|| daily_team_cost : "summed by the pipeline (lineage)"
-  daily_team_cost ||..o{ cost_anomalies : "detected from (lineage)"
-  resource_usage }o..o{ recommendations : "resource_id (evidence)"
-  teams { varchar id PK
+  users ||--o{ recommendations : "created_by (FK)"
+  users |o--o{ recommendations : "decided_by, executed_by (FK, optional)"
+  users |o--o{ cost_anomalies : "status_updated_by (FK, optional)"
+  teams |o..o{ daily_team_cost : "team (or untagged)"
+  billing_focus }|..|| daily_team_cost : "summed into"
+  daily_team_cost }|..o| cost_anomalies : "detected from"
+  cost_anomalies |o..o{ recommendations : "anomaly_id"
+  resource_usage }o..o{ recommendations : "usage evidence"
+  policy_chunks }o..o{ recommendations : "policy evidence"
+  pipeline_runs }o..o{ dq_results : "same period"
+  teams {
+    varchar id PK
     varchar name
-    varchar cost_center UK }
-  users { int id PK
+    varchar cost_center UK
+  }
+  users {
+    int id PK
     varchar email UK
     varchar full_name
-    varchar password_hash "Argon2"
-    varchar role "admin|finops|team_lead|viewer"
+    varchar password_hash "Argon2 hash"
+    varchar role "admin, finops, team_lead, viewer"
     varchar team_id FK
-    bool is_active }
-  budgets { int id PK
+    bool is_active
+    timestamptz created_at
+  }
+  budgets {
+    int id PK
     varchar team_id FK
     date month
-    numeric amount }
-  billing_focus { bigint id PK
-    varchar line_item_id
-    varchar provider
-    timestamptz charge_period_start
-    varchar service_name
-    varchar resource_id
-    numeric billed_cost
-    numeric effective_cost
-    jsonb tags
-    varchar x_team
-    varchar period }
-  daily_team_cost { bigint id PK
-    date usage_date
-    varchar provider
-    varchar team
-    varchar environment
-    varchar service_name
-    numeric billed_cost
-    numeric effective_cost
-    int line_count }
-  cost_anomalies { varchar anomaly_id PK
-    date usage_date
-    varchar team
-    varchar service_name
-    numeric actual_cost
-    numeric expected_cost
-    numeric z_score
-    varchar severity
-    varchar status
-    int status_updated_by FK }
-  recommendations { int id PK
-    varchar anomaly_id
-    varchar action
-    numeric estimated_savings
-    varchar savings_period
-    jsonb evidence "step trace"
-    varchar status "pending|approved|rejected|executed"
-    int created_by FK
-    int decided_by FK
-    int executed_by FK }
-  audit_log { bigint id PK
+    numeric amount
+    varchar currency
+  }
+  audit_log {
+    bigint id PK
     timestamptz created_at
     int user_id FK
     varchar action
     varchar entity_type
     varchar entity_id
     jsonb old_value
-    jsonb new_value }
-  resource_usage { bigint id PK
+    jsonb new_value
+    text note
+  }
+  recommendations {
+    int id PK
+    varchar anomaly_id
+    varchar team
+    varchar provider
+    varchar service_name
+    varchar resource_id
+    varchar action
+    varchar current_size
+    varchar target_size
+    numeric estimated_savings
+    varchar savings_period
+    text savings_basis
+    text explanation
+    jsonb evidence
+    varchar status "pending, approved, rejected, executed"
+    int created_by FK
+    timestamptz created_at
+    int decided_by FK
+    timestamptz decided_at
+    text decision_note
+    int executed_by FK
+    timestamptz executed_at
+  }
+  cost_anomalies {
+    varchar anomaly_id PK
+    date usage_date
+    varchar day_type
+    varchar provider
+    varchar team
+    varchar environment
+    varchar cost_center
+    varchar service_name
+    varchar service_category
+    numeric actual_cost
+    numeric expected_cost
+    numeric baseline_std
+    numeric cost_delta
+    numeric z_score
+    varchar severity "medium, high, critical"
+    varchar period
+    varchar status "open, acknowledged, resolved"
+    text note
+    int status_updated_by FK
+    timestamptz status_updated_at
+  }
+  daily_team_cost {
+    bigint id PK
+    date usage_date
+    varchar provider
+    varchar team
+    varchar environment
+    varchar cost_center
+    varchar service_name
+    varchar service_category
+    numeric billed_cost
+    numeric effective_cost
+    int line_count
+    varchar period
+  }
+  billing_focus {
+    bigint id PK
+    varchar line_item_id
+    varchar provider
+    varchar provider_name
+    varchar billing_account_id
+    varchar sub_account_id
+    timestamptz charge_period_start
+    timestamptz charge_period_end
+    varchar charge_category
+    varchar charge_description
+    varchar service_name
+    varchar service_category
+    varchar resource_id
+    varchar region_id
+    numeric consumed_quantity
+    varchar consumed_unit
+    numeric billed_cost
+    numeric effective_cost
+    varchar billing_currency
+    jsonb tags
+    varchar x_team
+    varchar x_environment
+    varchar x_cost_center
+    varchar x_source_file
+    varchar period
+  }
+  resource_usage {
+    bigint id PK
+    varchar provider
     varchar resource_id
     date usage_date
+    varchar size
     float cpu_avg_pct
-    float cpu_p95_pct }
-  policy_chunks { int id PK
+    float cpu_p95_pct
+    float memory_avg_pct
+    float hours_running
+    varchar period
+  }
+  policy_chunks {
+    int id PK
     varchar doc_id
+    varchar doc_title
     varchar section
     text content
-    vector embedding "768-d" }
-  dq_results { int id PK
-    varchar check_name
-    varchar provider
-    varchar severity
-    varchar status
-    int failed_rows }
-  pipeline_runs { varchar run_id PK
+    varchar corpus_hash
+    vector embedding "768 numbers"
+  }
+  pipeline_runs {
+    varchar run_id PK
+    varchar period
+    varchar providers
+    bool generate
     varchar status
     timestamptz started_at
-    jsonb stages }
+    timestamptz finished_at
+    float duration_seconds
+    text error
+    jsonb stages
+  }
+  dq_results {
+    int id PK
+    varchar check_name
+    varchar provider
+    varchar period
+    varchar severity
+    varchar status
+    int failed_rows
+    int total_rows
+    text details
+    timestamptz run_at
+  }
 ```
 
 ## 3a. ER detail: application tables
@@ -184,12 +281,13 @@ Source: [`03a-er-application.mmd`](03a-er-application.mmd)
 
 ```mermaid
 erDiagram
-  teams ||--o{ users : "team_id"
+  teams |o--o{ users : "team_id (optional)"
   teams ||--o{ budgets : "team_id"
   users ||--o{ audit_log : "user_id"
-  users ||--o{ recommendations : "created_by, decided_by, executed_by"
-  users ||--o{ cost_anomalies : "status_updated_by"
-  cost_anomalies ||..o{ recommendations : "anomaly_id"
+  users ||--o{ recommendations : "creates"
+  users |o--o{ recommendations : "decides, executes"
+  users |o--o{ cost_anomalies : "status_updated_by (optional)"
+  cost_anomalies |o..o{ recommendations : "anomaly_id"
   teams { varchar id PK
     varchar cost_center UK }
   users { int id PK
@@ -215,7 +313,10 @@ erDiagram
     varchar action
     numeric estimated_savings
     jsonb evidence
-    varchar status }
+    varchar status
+    int created_by FK
+    int decided_by FK
+    int executed_by FK }
 ```
 
 ## 3b. ER detail: data and AI tables
@@ -224,8 +325,8 @@ Source: [`03b-er-data.mmd`](03b-er-data.mmd)
 
 ```mermaid
 erDiagram
-  billing_focus }o..|| daily_team_cost : "summed into"
-  daily_team_cost ||..o{ cost_anomalies : "detected from"
+  billing_focus }|..|| daily_team_cost : "summed into"
+  daily_team_cost }|..o| cost_anomalies : "detected from"
   billing_focus { varchar line_item_id
     varchar provider
     timestamptz charge_period_start
@@ -314,13 +415,18 @@ sequenceDiagram
     AG->>LLM: evidence + tool list
     LLM-->>AG: tool call
     AG->>T: run tool, add to trace
+    T->>DB: read costs, usage or policies
+    DB-->>T: rows
     T-->>AG: result
   end
   AG->>T: run any skipped tool
+  T-->>AG: result
   AG->>AG: rules pick action + saving
   AG->>LLM: explain from evidence
   LLM-->>AG: explanation
-  AG->>DB: save pending + trace + audit
+  AG-->>API: proposal + explanation + trace
+  API->>DB: save pending + trace + audit row
+  DB-->>API: saved
   API-->>U: recommendation + trace
 ```
 
@@ -386,26 +492,39 @@ sequenceDiagram
   participant API as FastAPI
   participant AG as Agent
   participant DB as PostgreSQL
+  Note over F,DB: A. Sign in
   F->>UI: Sign in
   UI->>API: POST /auth/login
-  API-->>UI: JWT + role
+  API->>DB: find the user
+  DB-->>API: user row
+  API-->>UI: password is correct: JWT + role
+  Note over F,DB: B. See the anomalies
   F->>UI: Open Anomalies
   UI->>API: GET /anomalies
-  API->>DB: rows in the user's team scope
+  API->>DB: read anomalies in the user's team scope
+  DB-->>API: anomaly rows
   API-->>UI: anomalies with expected cost
+  Note over F,DB: C. Ask the agent
   F->>UI: Draft a recommendation
   UI->>API: POST /recommendations/{anomaly_id}/draft
   API->>AG: investigate with 4 tools
   AG-->>API: proposal + step trace
-  API->>DB: save pending + audit row
-  L->>UI: Open Approvals
+  API->>DB: save as pending + audit row
+  DB-->>API: saved
+  API-->>UI: recommendation, status pending
+  Note over F,DB: D. The owning team lead signs in and decides
+  L->>UI: Approve on Approvals page
   UI->>API: POST /recommendations/{id}/approve
   API->>API: check role and team (else 403 or 404)
   API->>DB: approved + audit row, one transaction
-  F->>UI: Carry out (simulated)
+  DB-->>API: saved
+  API-->>UI: status approved
+  Note over F,DB: E. Carry it out (simulated: no real cloud is changed)
+  F->>UI: Carry out
   UI->>API: POST /recommendations/{id}/execute
-  API->>DB: executed + audit row
-  API-->>UI: savings totals on the Dashboard
+  API->>DB: executed + audit row, one transaction
+  DB-->>API: saved
+  API-->>UI: status executed, now counted in savings
 ```
 
 ## 10. Data flow

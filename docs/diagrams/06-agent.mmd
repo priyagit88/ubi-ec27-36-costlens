@@ -1,4 +1,5 @@
 %% Optimisation Agent: the model gathers evidence with tools; fixed rules decide the action and the saving.
+%% Solid arrow = request, dotted = reply.
 sequenceDiagram
   autonumber
   actor U as User
@@ -13,11 +14,16 @@ sequenceDiagram
     AG->>LLM: evidence + tool list
     LLM-->>AG: tool call
     AG->>T: run tool, add to trace
+    T->>DB: read costs, usage or policies
+    DB-->>T: rows
     T-->>AG: result
   end
   AG->>T: run any skipped tool
+  T-->>AG: result
   AG->>AG: rules pick action + saving
   AG->>LLM: explain from evidence
   LLM-->>AG: explanation
-  AG->>DB: save pending + trace + audit
+  AG-->>API: proposal + explanation + trace
+  API->>DB: save pending + trace + audit row
+  DB-->>API: saved
   API-->>U: recommendation + trace

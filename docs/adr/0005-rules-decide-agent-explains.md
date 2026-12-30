@@ -37,7 +37,4 @@ and Approvals pages.
 - Measured on 10 runs: 10 of 10 cite a policy section, the model made 37 of 40 tool calls itself, and 10
   of 10 explanations contain no number that is missing from the evidence.
 - 31 API checks on the approval rules pass, including concurrent requests and audit order.
-- On the seeded data the rules give 31 investigate, 4 stop and no resize over the 35 detected anomalies.
-  72 of the 480 measured resources do average 5% to 25% CPU, but none of them is the main cost driver of a
-  detected anomaly. Resize is covered by unit tests only.
 - Savings are estimates from list prices and CPU averages, and are labelled that way in the UI.

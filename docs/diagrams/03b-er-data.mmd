@@ -1,7 +1,7 @@
 %% ER, part 2: data and AI tables. Dotted lines are lineage, not foreign keys.
 erDiagram
-  billing_focus }o..|| daily_team_cost : "summed into"
-  daily_team_cost ||..o{ cost_anomalies : "detected from"
+  billing_focus }|..|| daily_team_cost : "summed into"
+  daily_team_cost }|..o| cost_anomalies : "detected from"
   billing_focus { varchar line_item_id
     varchar provider
     timestamptz charge_period_start
