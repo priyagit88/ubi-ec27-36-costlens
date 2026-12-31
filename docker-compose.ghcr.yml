@@ -1,0 +1,164 @@
+# CostLens from the ready-made images on GitHub Container Registry: nothing is built, no .env is needed.
+#   docker compose -f docker-compose.ghcr.yml up -d
+# Open http://localhost:8080 (API: http://localhost:8000/docs). Demo password: change-me-demo.
+# The database image already holds the demo data and the AI image already holds both models,
+# so the first start downloads about 3 GB of images once and then works offline.
+#
+# Every value below has a working default. To change one, set it in your shell or in a .env file next to
+# this file, e.g. FRONTEND_PORT=8088 if port 8080 is taken. Keep the API on port 8000: the web app calls it there.
+# Optional extras:
+#   docker compose -f docker-compose.ghcr.yml run --rm pipeline       re-run the data pipeline
+#   docker compose -f docker-compose.ghcr.yml --profile s3 up -d      MinIO (local S3) + pipeline on S3 + Lambda emulator
+
+# Its own project name, so it never shares containers or volumes with the docker-compose.yml stack.
+name: costlens-ghcr
+
+x-db-url: &db-url postgresql+psycopg://${POSTGRES_USER:-costlens}:${POSTGRES_PASSWORD:-change-me}@db:5432/${POSTGRES_DB:-costlens}
+
+services:
+  db:
+    image: ghcr.io/priyagit88/costlens-db:${COSTLENS_TAG:-latest}
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-costlens}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-costlens}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP on purpose: while the first start loads the demo data, Postgres answers only on its local
+      # socket, so a socket check would report "ready" too early.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 120s   # the first start loads the demo data
+
+  backend:
+    image: ghcr.io/priyagit88/costlens-backend:${COSTLENS_TAG:-latest}
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-costlens}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-costlens}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-string}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
+      APP_ENV: ${APP_ENV:-development}
+      LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-5}
+      LOGIN_WINDOW_SECONDS: ${LOGIN_WINDOW_SECONDS:-60}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://localhost:8088,http://localhost:5173}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-change-me-demo}
+      OLLAMA_BASE_URL: http://ollama:11434
+      LLM_MODEL: ${LLM_MODEL:-qwen3:1.7b}
+      EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
+      LLM_THINK: ${LLM_THINK:-false}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: on-failure   # one more try if the database was still starting
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+
+  # Ollama with qwen3:1.7b and nomic-embed-text inside the image. CPU only, one model at a time.
+  ollama:
+    image: ghcr.io/priyagit88/costlens-ollama:${COSTLENS_TAG:-latest}
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    image: ghcr.io/priyagit88/costlens-frontend:${COSTLENS_TAG:-latest}
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"
+    depends_on:
+      - backend
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+  # Not started by `up`: the database image already has the pipeline's results. Run it on purpose with
+  # `docker compose -f docker-compose.ghcr.yml run --rm pipeline` (it regenerates the seed-42 data and
+  # republishes it; safe to repeat).
+  pipeline:
+    image: ghcr.io/priyagit88/costlens-pipeline:${COSTLENS_TAG:-latest}
+    environment:
+      PIPELINE_STORAGE: local
+      DATA_ROOT: /data
+      PIPELINE_DATABASE_URL: *db-url
+    volumes:
+      - pipeline-data:/data
+    depends_on:
+      backend:
+        condition: service_healthy
+    profiles: ["tools"]
+    restart: "no"
+
+  # --- S3 profile: the same services as in docker-compose.yml, from images ----------------------------
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:bfa661bc333439608b9b8c84e97db9c9129345c03f200de971f75ab80f97f01b
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-costlens-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change-me-minio-password}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio:/data
+    profiles: ["s3"]
+
+  s3-init:
+    image: ghcr.io/priyagit88/costlens-pipeline:${COSTLENS_TAG:-latest}
+    command: ["python", "-m", "pipelines.s3_setup"]
+    environment: &s3-env
+      PIPELINE_STORAGE: s3
+      S3_BUCKET: ${S3_BUCKET:-costlens-data}
+      S3_PREFIX: ${S3_PREFIX:-}
+      S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-costlens-minio}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-change-me-minio-password}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      PIPELINE_DATABASE_URL: *db-url
+    depends_on:
+      - minio
+    profiles: ["s3"]
+    restart: "no"
+
+  pipeline-s3:
+    image: ghcr.io/priyagit88/costlens-pipeline:${COSTLENS_TAG:-latest}
+    environment: *s3-env
+    depends_on:
+      s3-init:
+        condition: service_completed_successfully
+      backend:
+        condition: service_healthy
+    profiles: ["s3"]
+    restart: "no"
+
+  lambda:
+    image: ghcr.io/priyagit88/costlens-lambda:${COSTLENS_TAG:-latest}
+    environment: *s3-env
+    ports:
+      - "9100:8080"
+    depends_on:
+      s3-init:
+        condition: service_completed_successfully
+    profiles: ["s3"]
+
+volumes:
+  pgdata:
+  pipeline-data:
+  minio:
