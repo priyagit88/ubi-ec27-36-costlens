@@ -25,11 +25,13 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      # Over TCP on purpose: while the first start loads the demo data, Postgres answers only on its local
+      # socket, so a socket check would report "ready" too early.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 30
-      start_period: 60s   # the first start loads the demo data
+      start_period: 120s   # the first start loads the demo data
 
   backend:
     image: ghcr.io/priyagit88/costlens-backend:${COSTLENS_TAG:-latest}
@@ -58,6 +60,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    restart: on-failure   # one more try if the database was still starting
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=2)"]
       interval: 10s
