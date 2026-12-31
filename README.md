@@ -136,6 +136,49 @@ history (checked with gitleaks; one false positive in a test is listed in `.gitl
 
 ## 7. Run locally
 
+### Option A: ready-made images (no build, no `.env`)
+
+The images are published on GitHub Container Registry. The database image already holds the demo data
+(a dump taken on 31 December 2026: 100,000 billing rows, 35 anomalies, 15 recommendations, budgets, demo users and
+the policy embeddings). The AI image already holds `qwen3:1.7b` and `nomic-embed-text` at the tested versions. So
+you get the same data, logins and AI features as the screenshots, and after the first download it works offline.
+
+You need only Docker Desktop and the file [`docker-compose.ghcr.yml`](docker-compose.ghcr.yml): clone the repo or
+download that one file.
+
+```bash
+docker compose -f docker-compose.ghcr.yml up -d
+```
+
+Then open http://localhost:8080 and sign in as `finops@costlens.example` with the password `change-me-demo`.
+
+- The first start downloads about 3 GB of images and loads the data. It is ready in about a minute after that.
+  To check, open http://localhost:8000/health and look for `"database":"up"` and `"ai":"up"`.
+- Port 8080 taken? Set another port with `FRONTEND_PORT=8088 docker compose -f docker-compose.ghcr.yml up -d`.
+  In PowerShell: `$env:FRONTEND_PORT=8088; docker compose -f docker-compose.ghcr.yml up -d`. The API must stay on 8000,
+  because the web app calls it there.
+- Re-run the pipeline: `docker compose -f docker-compose.ghcr.yml run --rm pipeline`.
+- S3 and Lambda emulation: `docker compose -f docker-compose.ghcr.yml --profile s3 up -d`.
+- Stop: `docker compose -f docker-compose.ghcr.yml down`. Adding `-v` deletes the database volume too; the next
+  start loads the demo data again from the image.
+- The default passwords and `JWT_SECRET` in this file are demo values. Set your own in a `.env` file next to it
+  before using it anywhere other than your own machine.
+
+| Image | Contents |
+|---|---|
+| [`ghcr.io/priyagit88/costlens-frontend`](https://github.com/priyagit88/ubi-ec27-36-costlens/pkgs/container/costlens-frontend) | React app served by nginx |
+| [`ghcr.io/priyagit88/costlens-backend`](https://github.com/priyagit88/ubi-ec27-36-costlens/pkgs/container/costlens-backend) | FastAPI API, the policy assistant and the agent |
+| [`ghcr.io/priyagit88/costlens-db`](https://github.com/priyagit88/ubi-ec27-36-costlens/pkgs/container/costlens-db) | PostgreSQL 16 with pgvector and the demo data |
+| [`ghcr.io/priyagit88/costlens-ollama`](https://github.com/priyagit88/ubi-ec27-36-costlens/pkgs/container/costlens-ollama) | Ollama 0.40.21 with both models |
+| [`ghcr.io/priyagit88/costlens-pipeline`](https://github.com/priyagit88/ubi-ec27-36-costlens/pkgs/container/costlens-pipeline) | The data pipeline |
+| [`ghcr.io/priyagit88/costlens-lambda`](https://github.com/priyagit88/ubi-ec27-36-costlens/pkgs/container/costlens-lambda) | The pipeline as an AWS Lambda image |
+
+The images are built and pushed by [`.github/workflows/images.yml`](.github/workflows/images.yml) when a
+version tag such as `v1.0.0` is pushed. Each image is tagged with the version and `latest`; set
+`COSTLENS_TAG=1.0.0` to pin one. The database and AI images are defined in [`infra/ghcr/`](infra/ghcr).
+
+### Option B: build from source
+
 ```bash
 git clone https://github.com/priyagit88/ubi-ec27-36-costlens.git
 cd ubi-ec27-36-costlens
