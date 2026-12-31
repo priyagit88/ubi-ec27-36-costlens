@@ -336,24 +336,5 @@ models through Ollama; no billing data was sent to any external AI service.
 - **Two of the 20 planted anomalies are missed**, because one resource's spike is diluted in its team's total.
 - **Budgets cover tagged spend only**, so the budget total is lower than the dashboard total.
 
-The runbook has the full list.
 
-### Assumptions
 
-- Two providers are enough to prove the mapping; their exports imitate AWS CUR and Azure cost details
-  loosely, as the assignment allows.
-- `team`, `environment` and `cost_center` are the mandatory tags. Untagged spend belongs to no team.
-- Billed cost is the default measure; effective cost (after discounts) is available as an option.
-- Budgets are monthly per team and cover tagged spend only.
-- "Stop" and "resize" are simulated: approval and execution are recorded, no cloud resource is touched.
-- Savings are estimates from list prices and average CPU, and are labelled as estimates.
-- One reviewer machine with 8 GB of RAM and no GPU; AI answers take seconds, not milliseconds.
-
-### Out of scope
-
-- Deployment to a real AWS account, API Gateway and real cloud billing APIs.
-- Real execution of stop or resize actions on cloud resources.
-- Single sign-on, multi-tenant isolation and user management screens.
-- Currency conversion (all data is in USD) and amortisation of reservations.
-- Email or Slack delivery of alerts (only a preview is shown).
-- Streaming or hourly ingestion; the pipeline runs per period.
